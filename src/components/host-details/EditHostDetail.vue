@@ -178,6 +178,35 @@
             </div>
           </div>
 
+          <div v-if="isDockerContainer" class="mb-6">
+            <v-select
+              v-model="formData.dockerHost"
+              :items="dockerHostOptions"
+              item-title="title"
+              item-value="ip_address"
+              label="Docker Host"
+              variant="outlined"
+              density="comfortable"
+              prepend-inner-icon="mdi-server"
+              :loading="dockerHostsLoading"
+              :disabled="dockerHostsLoading || dockerHostsError || saving"
+              :no-data-text="dockerHostsError ? 'Failed to load Docker hosts' : 'No eligible Linux or Windows servers available'"
+              hint="Optional: select the Linux or Windows server running this container"
+              persistent-hint
+              clearable
+            />
+            <v-btn
+              v-if="dockerHostsError"
+              type="button"
+              variant="text"
+              color="info"
+              class="mt-2"
+              @click="loadDockerHosts"
+            >
+              Retry Loading Docker Hosts
+            </v-btn>
+          </div>
+
           <!-- Friendly Name -->
           <v-text-field
             v-model="formData.friendlyName"
@@ -258,12 +287,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { isAxiosError } from "axios";
-import type { Localhost } from "@/types/localhosts";
+import type { DockerHost, Localhost } from "@/types/localhosts";
 import {
   updateHost,
   getDeviceCategories,
   autoClassifyDevice,
   getAvailableIp,
+  getDockerHosts,
 } from "@/services/hosts";
 import { getLocalNetworks } from "@/services/settings";
 import {
@@ -298,6 +328,10 @@ const networksLoading = ref(false);
 const networksLoaded = ref(false);
 const networksError = ref(false);
 const selectingIp = ref(false);
+const dockerHosts = ref<DockerHost[]>([]);
+const dockerHostsLoading = ref(false);
+const dockerHostsLoaded = ref(false);
+const dockerHostsError = ref(false);
 
 const formData = ref({
   ipAddress: "",
@@ -307,6 +341,7 @@ const formData = ref({
   macAddress: "",
   ip6Address: "",
   domainName: "",
+  dockerHost: null as string | null,
 });
 
 const originalData = ref({
@@ -317,9 +352,39 @@ const originalData = ref({
   macAddress: "",
   ip6Address: "",
   domainName: "",
+  dockerHost: null as string | null,
 });
 
 const notificationStore = useNotificationStore();
+const isDockerContainer = computed(() => formData.value.category === "DOCKER_CONTAINER");
+const dockerHostOptions = computed(() =>
+  dockerHosts.value
+    .filter(host =>
+      host.ip_address !== props.hostDetail?.ip_address &&
+      host.ip_address !== formData.value.ipAddress
+    )
+    .map(host => ({
+      ip_address: host.ip_address,
+      title: host.local_description || host.ip_address,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+);
+
+const loadDockerHosts = async () => {
+  dockerHostsLoading.value = true;
+  dockerHostsError.value = false;
+  try {
+    const { data } = await getDockerHosts();
+    dockerHosts.value = data;
+    dockerHostsLoaded.value = true;
+  } catch (error) {
+    dockerHostsError.value = true;
+    notificationStore.showError("Failed to load Docker hosts. Please retry.");
+  } finally {
+    dockerHostsLoading.value = false;
+  }
+};
+
 const showNetworkSelection = computed(() =>
   !!props.hostDetail && (!originalData.value.ipAddress || !formData.value.ipAddress)
 );
@@ -381,7 +446,8 @@ const hasChanges = computed(() => {
     formData.value.managementLink !== originalData.value.managementLink ||
     formData.value.macAddress !== originalData.value.macAddress ||
     formData.value.ip6Address !== originalData.value.ip6Address ||
-    formData.value.domainName !== originalData.value.domainName
+    formData.value.domainName !== originalData.value.domainName ||
+    (isDockerContainer.value && formData.value.dockerHost !== originalData.value.dockerHost)
   );
 });
 
@@ -461,6 +527,7 @@ const initializeForm = () => {
     const macAddress = props.hostDetail.mac_address || "";
     const ip6Address = props.hostDetail.ip6_address || "";
     const domainName = props.hostDetail.domain_name || "";
+    const dockerHost = props.hostDetail.docker_host ?? null;
 
     formData.value = {
       ipAddress,
@@ -470,6 +537,7 @@ const initializeForm = () => {
       macAddress,
       ip6Address,
       domainName,
+      dockerHost,
     };
 
     originalData.value = {
@@ -480,6 +548,7 @@ const initializeForm = () => {
       macAddress,
       ip6Address,
       domainName,
+      dockerHost,
     };
   }
 };
@@ -498,6 +567,7 @@ const saveHost = async () => {
       mac_address: formData.value.macAddress,
       ip6_address: formData.value.ip6Address,
       domain_name: formData.value.domainName,
+      ...(isDockerContainer.value ? { docker_host: formData.value.dockerHost } : {}),
     };
 
     // If IP address was changed, use MAC address as the identifier in the API call
@@ -527,6 +597,11 @@ const saveHost = async () => {
 
 // Watchers
 watch(() => props.hostDetail, initializeForm, { immediate: true });
+watch(isDockerContainer, (show) => {
+  if (show && !dockerHostsLoaded.value && !dockerHostsLoading.value && !dockerHostsError.value) {
+    loadDockerHosts();
+  }
+}, { immediate: true });
 watch(showNetworkSelection, (show) => {
   if (show && !networksLoaded.value && !networksLoading.value && !networksError.value) {
     loadLocalNetworks();

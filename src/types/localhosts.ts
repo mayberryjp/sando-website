@@ -12,6 +12,7 @@ export interface Localhost {
   lease_hwaddr: string | null;
   lease_clientid: string | null;
   icon: string;
+  docker_host?: string | null;
   tags: string| null;
   acknowledged: number;
   alerts_enabled: number;
@@ -28,3 +29,5 @@ export interface Localhost {
   domain_name: string;
   whitelisted: number;
 }
+
+export type DockerHost = Pick<Localhost, "ip_address" | "local_description">;

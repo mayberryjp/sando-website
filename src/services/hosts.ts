@@ -22,6 +22,7 @@ export const updateAlertIfOffline = async (
   }
 };
 import api from "./api";
+import type { DockerHost } from "@/types/localhosts";
 
 export const getLocalhosts = async () => {
   try {
@@ -29,6 +30,15 @@ export const getLocalhosts = async () => {
     return response;
   } catch (error) {
     console.error("Error fetching localhosts:", error);
+    throw error;
+  }
+};
+
+export const getDockerHosts = async () => {
+  try {
+    return await api.get<DockerHost[]>("localhosts/docker-hosts");
+  } catch (error) {
+    console.error("Error fetching Docker hosts:", error);
     throw error;
   }
 };
@@ -87,6 +97,7 @@ export const updateHost = async (
     alerts_enabled: number;
     management_link: string;
     domain_name: string;
+    docker_host: string | null;
   }>
 ) => {
   try {

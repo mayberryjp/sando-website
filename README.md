@@ -52,6 +52,20 @@ known hosts and configured routers, but does not reserve, probe, or save the add
 Click **Save Changes** to apply it. Exhausted networks and lookup failures are
 shown as notifications. Configure networks in Local Networks Configuration.
 
+## Docker containers
+
+In Edit Host, select the `DOCKER_CONTAINER` device category to reveal the optional,
+clearable **Docker Host** selector. It loads eligible `LINUX_SERVER` and
+`WINDOWS_SERVER` devices from `GET /api/localhosts/docker-hosts`, excluding the
+device being edited. Labels use the server's friendly name, falling back to its IP.
+Loading failures show a notification and a retry button.
+
+Saving a container sends the selected server IP as `docker_host` in
+`PUT /api/localhosts/{ip_address}`, or `null` to leave it unassigned or clear it.
+Existing assignments are restored when editing. For other categories, the selector
+is hidden and `docker_host` is omitted; the backend clears assignments when a
+container changes classification.
+
 ## Dashboard detections
 
 The dashboard loads all stored alerts from `GET /api/alerts/recent` without

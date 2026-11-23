@@ -66,6 +66,13 @@ Existing assignments are restored when editing. For other categories, the select
 is hidden and `docker_host` is omitted; the backend clears assignments when a
 container changes classification.
 
+## Connected network
+
+Host details display the connected interface and network returned by
+`GET /api/localhosts/{ip_address}` as `connected_interface_name` and
+`connected_network`. Each field is hidden when absent or null. These read-only
+values are derived by the backend from Local Networks Configuration.
+
 ## Dashboard detections
 
 The dashboard loads all stored alerts from `GET /api/alerts/recent` without

@@ -1,5 +1,7 @@
 export interface Localhost {
   ip_address: string;
+  connected_interface_name?: string | null;
+  connected_network?: string | null;
   first_seen: string;
   original_flow: string;
   mac_address: string;

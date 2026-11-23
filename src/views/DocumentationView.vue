@@ -74,7 +74,7 @@
         <v-expansion-panel-text>
           <ul>
             <li><strong>Flow Explorer:</strong> View and search all network flows detected by the IDS.</li>
-            <li><strong>Host Details:</strong> Click an IP address to see detailed info, threat score, tags, and traffic stats for a device.</li>
+            <li><strong>Host Details:</strong> Click an IP address to see detailed info, connected interface and network, threat score, tags, and traffic stats for a device.</li>
             <li><strong>Alert Bars:</strong> Visualize alert activity over time for each host.</li>
             <li><strong>Tags:</strong> Add custom tags to hosts for easier identification and classification.</li>
             <li><strong>Threat Score:</strong> Each host gets its own threat scored based on recent alert activity. The site also gets an overall threat score. </li>
@@ -106,7 +106,7 @@
       <v-expansion-panel title="Do you support IPFIX or IPv6?">
         <v-expansion-panel-text>
           <p>
-            Not at the moment. Right now we support IPv4 and Netflow v5. In the future we plan to support IPv6 and IPFIX. 
+            Yes. Sando supports NetFlow v5 for IPv4 flows on UDP/2055 and IPFIX v10 for IPv4 and IPv6 flows on UDP/4739. Both collectors can run together. NetFlow v9 is not supported.
           </p>
         </v-expansion-panel-text>
       </v-expansion-panel>
@@ -126,11 +126,15 @@
           </p>
           <ul>
             <li>Sando Dashboard: TCP/3030</li>
-            <li>Sando Netflow Collector: UDP/2055</li>
+            <li>Sando NetFlow v5 Collector: UDP/2055</li>
+            <li>Sando IPFIX v10 Collector: UDP/4739 (when exporting IPFIX)</li>
             <li>Sando Local API: TCP/8044</li>
             <li>Sando Sinkhole DNS server (optional feature): TCP & UDP: 53</li>
             <li>Sando DHCP server (optional feature): UDP: 67</li>
           </ul>
+          <p>
+            With Docker bridge networking, publish the UDP port for each collector you use. Host networking does not require port mappings.
+          </p>
         </v-expansion-panel-text>
       </v-expansion-panel>
 

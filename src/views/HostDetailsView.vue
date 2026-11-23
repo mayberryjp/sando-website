@@ -104,6 +104,14 @@
                       Domain Name: {{ localHostDetail.domain_name?.toUpperCase() }}
                     </div>
 
+                    <div v-if="localHostDetail.connected_interface_name" class="text-subtitle-1 text-green">
+                      Connected Interface: {{ localHostDetail.connected_interface_name }}
+                    </div>
+
+                    <div v-if="localHostDetail.connected_network" class="text-subtitle-1 text-green">
+                      Connected Network: {{ localHostDetail.connected_network }}
+                    </div>
+
                     <!-- Host Tags -->
                     <div>
                       <HostTags

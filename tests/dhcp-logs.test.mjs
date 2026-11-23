@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { compileScript, parse } from "@vue/compiler-sfc";
 import * as vue from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import ts from "typescript";
 
 const readSource = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -48,6 +49,42 @@ function setup(getDhcpLogs) {
     unmount: () => { scope.stop(); unmount(); },
   };
 }
+
+test("DHCP Logs inherits the full-width settings layout while host pages retain the sidebar", () => {
+  const componentImports = Object.fromEntries([
+    "@/components/layout/AppLayout.vue",
+    "@/views/DashboardView.vue",
+    "@/views/ExploreView.vue",
+    "@/views/LiveFlowsView.vue",
+    "@/views/SettingsView.vue",
+    "@/views/HostDetailsView.vue",
+    "@/views/DocumentationView.vue",
+  ].map(name => [name, { default: {} }]));
+  const routes = loadModule(readSource("../src/router/routes/privateRoutes.ts"), componentImports).default;
+  const router = createRouter({ history: createMemoryHistory(), routes });
+  const route = vue.reactive({ matched: [] });
+  const { descriptor } = parse(readSource("../src/components/layout/AppLayout.vue"));
+  const script = compileScript(descriptor, { id: "layout-test" });
+  const layout = loadModule(script.content, {
+    vue,
+    "vue-router": { useRoute: () => route },
+    "@/components/layout/AppHeader.vue": { default: {} },
+    "@/components/dashboard/HostList.vue": { default: {} },
+    "@/constants/navigation": { navItems: [], githubLink: {} },
+    "@/stores/ui": { useUiStore: () => ({}) },
+  }).default;
+  const state = layout.setup({}, { expose() {} });
+
+  for (const [path, fullWidth] of [
+    ["/settings", true], ["/settings/dhcp-logs", true],
+    ["/explore", true], ["/documentation", true],
+    ["/", false], ["/live-flows", false], ["/host/10.0.0.1", false],
+    ["/settings/dhcp-logs", true], ["/", false],
+  ]) {
+    route.matched = router.resolve(path).matched;
+    assert.equal(state.fullWidthRoute.value, fullWidth, path);
+  }
+});
 
 test("DHCP service passes exact filters and pagination, including limit zero, and propagates failures", async () => {
   const requests = [];

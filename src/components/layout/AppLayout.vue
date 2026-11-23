@@ -47,7 +47,7 @@
            the root element (it would double up with this). -->
       <v-container fluid class="pa-3 pa-sm-4 pa-lg-6">
         <v-row>
-          <!-- HostList sidebar — hidden on full-width routes (explore, documentation) -->
+          <!-- HostList sidebar — hidden on full-width routes and their children -->
           <v-col cols="12" lg="3" class="host-list-panel" v-if="!fullWidthRoute">
             <HostList />
           </v-col>
@@ -74,7 +74,9 @@ const route = useRoute();
 
 // Routes that use the full content width with no HostList sidebar.
 const fullWidthRoute = computed(() =>
-  ["explore", "documentation", "settings"].includes(route.name as string)
+  route.matched.some(record =>
+    ["explore", "documentation", "settings"].some(name => record.name === name)
+  )
 );
 </script>
 

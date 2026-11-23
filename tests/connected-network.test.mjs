@@ -21,7 +21,7 @@ const collectFields = (node) => {
   for (const child of node.children ?? []) collectFields(child);
 };
 collectFields(descriptor.template.ast);
-assert.equal(fields.length, 2);
+assert.equal(fields.length, 1);
 
 const compiled = compileTemplate({
   source: fields.join("\n"),
@@ -45,18 +45,21 @@ const renderFields = (host) => renderToString(vue.createSSRApp({
   data: () => ({ localHostDetail: host }),
 }));
 
-test("displays backend interface and CIDR values unchanged for IPv4 and IPv6", async () => {
+test("uppercases the interface name without changing backend data and omits the network", async () => {
   for (const network of ["10.1.10.2/24", "fd00:1234::/64"]) {
-    const html = await renderFields({
+    const host = {
       connected_interface_name: "server_vlan",
       connected_network: network,
-    });
-    assert.ok(html.includes("Connected Interface: server_vlan"));
-    assert.ok(html.includes(`Connected Network: ${network}`));
+    };
+    const html = await renderFields(host);
+    assert.ok(html.includes("Connected Interface: SERVER_VLAN"));
+    assert.ok(!html.includes("Connected Network:"));
+    assert.ok(!html.includes(network));
+    assert.equal(host.connected_interface_name, "server_vlan");
   }
 });
 
-test("hides missing, null, or empty connected network fields", async () => {
+test("hides missing, null, or empty connected interface names", async () => {
   for (const value of [undefined, null, ""]) {
     const html = await renderFields({
       connected_interface_name: value,
@@ -67,18 +70,18 @@ test("hides missing, null, or empty connected network fields", async () => {
   }
 });
 
-test("displays each connected network field independently", async () => {
+test("does not display a network when the interface is absent", async () => {
   const networkOnly = await renderFields({
     connected_interface_name: null,
     connected_network: "192.168.1.0/24",
   });
-  assert.ok(networkOnly.includes("Connected Network: 192.168.1.0/24"));
+  assert.ok(!networkOnly.includes("Connected Network:"));
   assert.ok(!networkOnly.includes("Connected Interface:"));
 
   const interfaceOnly = await renderFields({
     connected_interface_name: "lan",
     connected_network: null,
   });
-  assert.ok(interfaceOnly.includes("Connected Interface: lan"));
+  assert.ok(interfaceOnly.includes("Connected Interface: LAN"));
   assert.ok(!interfaceOnly.includes("Connected Network:"));
 });

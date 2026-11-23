@@ -74,7 +74,7 @@
         <v-expansion-panel-text>
           <ul>
             <li><strong>Flow Explorer:</strong> View and search all network flows detected by the IDS.</li>
-            <li><strong>Host Details:</strong> Click an IP address to see detailed info, connected interface and network, threat score, tags, and traffic stats for a device.</li>
+            <li><strong>Host Details:</strong> Click an IP address to see detailed info, upstream interface, threat score, tags, and traffic stats for a device.</li>
             <li><strong>Alert Bars:</strong> Visualize alert activity over time for each host.</li>
             <li><strong>Tags:</strong> Add custom tags to hosts for easier identification and classification.</li>
             <li><strong>Threat Score:</strong> Each host gets its own threat scored based on recent alert activity. The site also gets an overall threat score. </li>

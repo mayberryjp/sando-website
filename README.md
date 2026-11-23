@@ -66,9 +66,9 @@ Existing assignments are restored when editing. For other categories, the select
 is hidden and `docker_host` is omitted; the backend clears assignments when a
 container changes classification.
 
-## Connected interface
+## Upstream interface
 
-Host details display `connected_interface_name` returned by
+Host details display `connected_interface_name` as **Upstream Interface**, returned by
 `GET /api/localhosts/{ip_address}` in uppercase, without changing the backend
 value. The field is hidden when absent, null, or empty. This read-only value
 is derived by the backend from Local Networks Configuration. The connected

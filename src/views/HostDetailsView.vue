@@ -105,7 +105,7 @@
                     </div>
 
                     <div v-if="localHostDetail.connected_interface_name" class="text-subtitle-1 text-green">
-                      Connected Interface: {{ localHostDetail.connected_interface_name?.toUpperCase() }}
+                      Upstream Interface: {{ localHostDetail.connected_interface_name?.toUpperCase() }}
                     </div>
 
                     <!-- Host Tags -->

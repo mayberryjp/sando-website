@@ -14,7 +14,7 @@ const { descriptor } = parse(source);
 const fields = [];
 const collectFields = (node) => {
   if (node.tag === "div" && node.children.some(child =>
-    child.type === 2 && /Connected (Interface|Network):/.test(child.content)
+    child.type === 2 && /(?:Upstream Interface|Connected (?:Interface|Network)):/.test(child.content)
   )) {
     fields.push(node.loc.source);
   }
@@ -52,20 +52,21 @@ test("uppercases the interface name without changing backend data and omits the 
       connected_network: network,
     };
     const html = await renderFields(host);
-    assert.ok(html.includes("Connected Interface: SERVER_VLAN"));
+    assert.ok(html.includes("Upstream Interface: SERVER_VLAN"));
+    assert.ok(!html.includes("Connected Interface:"));
     assert.ok(!html.includes("Connected Network:"));
     assert.ok(!html.includes(network));
     assert.equal(host.connected_interface_name, "server_vlan");
   }
 });
 
-test("hides missing, null, or empty connected interface names", async () => {
+test("hides missing, null, or empty upstream interface names", async () => {
   for (const value of [undefined, null, ""]) {
     const html = await renderFields({
       connected_interface_name: value,
       connected_network: value,
     });
-    assert.ok(!html.includes("Connected Interface:"));
+    assert.ok(!html.includes("Upstream Interface:"));
     assert.ok(!html.includes("Connected Network:"));
   }
 });
@@ -76,12 +77,12 @@ test("does not display a network when the interface is absent", async () => {
     connected_network: "192.168.1.0/24",
   });
   assert.ok(!networkOnly.includes("Connected Network:"));
-  assert.ok(!networkOnly.includes("Connected Interface:"));
+  assert.ok(!networkOnly.includes("Upstream Interface:"));
 
   const interfaceOnly = await renderFields({
     connected_interface_name: "lan",
     connected_network: null,
   });
-  assert.ok(interfaceOnly.includes("Connected Interface: LAN"));
+  assert.ok(interfaceOnly.includes("Upstream Interface: LAN"));
   assert.ok(!interfaceOnly.includes("Connected Network:"));
 });

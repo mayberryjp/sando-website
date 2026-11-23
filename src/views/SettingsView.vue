@@ -22,6 +22,7 @@
 
           <v-tab value="discovery">Discovery</v-tab>
           <v-tab value="filtering">Filtering</v-tab>
+          <v-tab value="dhcp-logs">DHCP Logs</v-tab>
           <v-tab value="collaboration">Collaboration</v-tab>
           <!-- Advanced -->
           <v-tab value="advanced">Advanced</v-tab>
@@ -31,7 +32,8 @@
       <!-- Right side content -->
       <v-col cols="12" lg="9">
         <v-card-text>
-          <v-window v-model="activeTab">
+          <router-view v-if="activeTab === 'dhcp-logs'" />
+          <v-window v-else v-model="activeTab">
             <!-- Configuration Tabs -->
             <!-- Home Network Settings -->
             <v-window-item value="home-network">
@@ -235,6 +237,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import AdvancedSettings from "@/components/settings/AdvancedSettings.vue";
 import DetectionsSection from "@/components/settings/configurations/DetectionsSection.vue";
@@ -260,7 +263,20 @@ import { useNotificationStore } from "@/stores/notification";
 // phones & tablets (< lg), where the narrow rail would otherwise squeeze the form.
 const { lgAndUp } = useDisplay();
 
-const activeTab = ref("home-network");
+const route = useRoute();
+const router = useRouter();
+const selectedTab = ref("home-network");
+const activeTab = computed({
+  get: () => route.name === "dhcpLogs" ? "dhcp-logs" : selectedTab.value,
+  set: (value: string) => {
+    if (value === "dhcp-logs") {
+      router.push({ name: "dhcpLogs" });
+    } else {
+      selectedTab.value = value;
+      if (route.name === "dhcpLogs") router.push({ name: "settings" });
+    }
+  },
+});
 
 // Reactive data for configurations
 const configurations = ref<ConfigurationResponse>({});

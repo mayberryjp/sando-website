@@ -15,7 +15,18 @@ const privateRoutes: RouteRecordRaw[] = [
       { path: "", name: "dashboard", component: DashboardView },
       { path: "live-flows", name: "liveFlows", component: LiveFlowsView },
       { path: "explore", name: "explore", component: ExploreView },
-      { path: "settings", name: "settings", component: SettingsView },
+      {
+        path: "settings",
+        name: "settings",
+        component: SettingsView,
+        children: [
+          {
+            path: "dhcp-logs",
+            name: "dhcpLogs",
+            component: () => import("@/components/settings/DhcpLogs.vue"),
+          },
+        ],
+      },
       { path: "host/:ip_address", name: "host", component: HostDetailsView },
       { path: "documentation", name: "documentation", component: DocumentationView },
     ],

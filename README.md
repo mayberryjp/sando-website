@@ -96,6 +96,22 @@ Backend validation errors are displayed without reporting success or refreshing
 away the selected alert. Saved zero-port rules display `0` after reloading.
 There is currently no manual allow-list rule form in this frontend.
 
+## DHCP history
+
+Open **Settings > DHCP Logs** at `/settings/dhcp-logs` to browse
+`GET /api/dhcp/logs`. The table requests 50 events per page by default and shows
+the backend's newest-first ordering. Two compact filters for client MAC and event
+apply automatically. The MAC dropdown suggests addresses from browsed pages and
+also accepts a typed address; matching is case-insensitive. Clear the MAC field
+or select **All events** to remove a filter. Colored chips distinguish server
+events and DHCP messages.
+Expand a row to inspect its reason and full packet or worker details.
+
+Times display in **Asia/Tokyo**. Unavailable fields display a dash.
+History is retained for seven days;
+offset pages may shift as new events arrive. Refresh retrieves the current page,
+and API failures display an error with a retry action rather than empty history.
+
 ## Technologies
 
 - Vue 3

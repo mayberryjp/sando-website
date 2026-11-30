@@ -21,9 +21,24 @@ const privateRoutes: RouteRecordRaw[] = [
         component: SettingsView,
         children: [
           {
+            path: "sender-stats",
+            name: "senderStats",
+            component: () => import("@/components/settings/SenderStats.vue"),
+          },
+          {
+            path: "allowlist-cleanup",
+            name: "allowlistCleanup",
+            component: () => import("@/components/settings/AllowlistCleanup.vue"),
+          },
+          {
             path: "dhcp-logs",
             name: "dhcpLogs",
             component: () => import("@/components/settings/DhcpLogs.vue"),
+          },
+          {
+            path: "synthetics",
+            name: "synthetics",
+            component: () => import("@/components/settings/Synthetics.vue"),
           },
         ],
       },

@@ -77,12 +77,24 @@ test("DHCP Logs inherits the full-width settings layout while host pages retain 
 
   for (const [path, fullWidth] of [
     ["/settings", true], ["/settings/dhcp-logs", true],
+    ["/settings/allowlist-cleanup", true],
+    ["/settings/sender-stats", true],
+    ["/settings/synthetics", true],
     ["/explore", true], ["/documentation", true],
     ["/", false], ["/live-flows", false], ["/host/10.0.0.1", false],
     ["/settings/dhcp-logs", true], ["/", false],
   ]) {
     route.matched = router.resolve(path).matched;
     assert.equal(state.fullWidthRoute.value, fullWidth, path);
+    if (path === "/settings/allowlist-cleanup") {
+      assert.equal(router.resolve(path).name, "allowlistCleanup");
+    }
+    if (path === "/settings/sender-stats") {
+      assert.equal(router.resolve(path).name, "senderStats");
+    }
+    if (path === "/settings/synthetics") {
+      assert.equal(router.resolve(path).name, "synthetics");
+    }
   }
 });
 

@@ -29,6 +29,25 @@ export const formatDate = (dateStr: string | null | undefined): string => {
   return dateStr;
 };
 
+export const formatDateWithDaysAgo = (
+  dateString: string | null | undefined,
+  now = new Date()
+): string => {
+  const date = formatDate(dateString).slice(0, 10);
+  if (date === "-") return date;
+
+  const seenDay = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(seenDay) || new Date(seenDay).toISOString().slice(0, 10) !== date) {
+    console.error("Invalid last-seen date:", dateString);
+    return date;
+  }
+
+  // Compare calendar dates without timezone or daylight-saving shifts.
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((today - seenDay) / 86_400_000);
+  return `${date} (${days < 0 ? `in ${-days}d` : `${days}d ago`})`;
+};
+
 export const formatRelativeTime = (dateString: string): string => {
   if (!dateString) return "";
 

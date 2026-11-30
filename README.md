@@ -96,6 +96,19 @@ Backend validation errors are displayed without reporting success or refreshing
 away the selected alert. Saved zero-port rules display `0` after reloading.
 There is currently no manual allow-list rule form in this frontend.
 
+## Allowlist cleanup
+
+Open **Settings > ALLOWLIST CLEANUP** at `/settings/allowlist-cleanup`.
+The page reuses the Host Allow List table styling and loads all entries from
+`GET /api/ignorelist/stale`. The backend decides eligibility; the frontend does
+not apply a separate 90-day cutoff or exclude entries with missing dates.
+Columns show the rule, source, destination, port, protocol, added date, last seen,
+and cleanup reason. Last seen includes calendar-day age, for example
+`2026-10-31 (30d ago)`. Missing dates display a dash.
+Delete individual entries using `DELETE /api/ignorelist/{ignorelist_id}`.
+Refresh reloads the list; failures display a notification and allow retry.
+The Advanced bulk-cleanup action is unchanged.
+
 ## DHCP history
 
 Open **Settings > DHCP Logs** at `/settings/dhcp-logs` to browse
@@ -111,6 +124,52 @@ Times display in **Asia/Tokyo**. Unavailable fields display a dash.
 History is retained for seven days;
 offset pages may shift as new events arrive. Refresh retrieves the current page,
 and API failures display an error with a retry action rather than empty history.
+
+## Synthetics
+
+Open **Settings > Synthetics** at `/settings/synthetics` to load
+`GET /api/synthetics`. The compact chart shows loss percentage on the left axis
+and average latency in seconds on the right, with separate NetFlow and IPFIX
+series. Loss lines are solid and latency lines are dashed, using the same color
+for each protocol: site orange for NetFlow and rose-red for IPFIX, matching the
+table chips. Its 100-hour axis ends after the newest
+reported hour and labels every two hours, without adding data for missing hours.
+The table shows counts and latencies newest-first, paginated at 50 rows. Hours
+with both sent and processed equal to zero are hidden from the table; real
+zero-loss results remain visible. The chart retains its full 100-hour range.
+Hours accept epoch seconds or timestamp strings and display in the user's local
+timezone. Timestamp strings without an offset are interpreted as local time;
+explicit timezone offsets are respected. Invalid hours trigger a load error
+before rendering.
+
+Loss values are displayed as returned, including probes still processing.
+Current-hour rows have a **Current Hour** chip, and a warning explains that
+the current hour includes loss while synthetics are being processed.
+Null percentages and latencies display a dash in the table and gaps in the chart,
+not zero. API latencies in milliseconds display as rounded whole seconds with
+an `s` suffix, such as `75s`. Results refresh automatically every 60 seconds,
+skipping updates while a request is in progress and stopping when the page is
+closed. Failures show a notification without discarding previously loaded results.
+
+## Sender stats
+
+Open **Settings > SENDER STATS** at `/settings/sender-stats`.
+The page loads `GET /api/senderstats` and refreshes every 60 seconds.
+The chart shows parsed UDP packets grouped by exporter UDP source IP and
+collector (NetFlow v5 or IPFIX). The table includes packet, flow, and error counts
+for all senders and collectors.
+
+The chart's time axis always spans 100 hours: the current UTC arrival-hour bucket
+plus the previous 99, ending at the next hour boundary. Only reported records
+within that window appear in the chronological chart and newest-first table;
+missing hours are not zero-filled. Recorded zero counts are preserved.
+Date labels appear every two hours across the full chart window, even with sparse data.
+Timestamps display in the user's local timezone.
+The current hour is marked **Current Hour**. Counts update at the configured collector
+processing interval (60 seconds by default). Template-only IPFIX packets may
+have positive packet counts with zero flows; parser-rejected datagrams contribute
+only to errors. An empty response shows no senders, not invented sender history.
+API failures show an error and retry action rather than an empty success.
 
 ## Technologies
 

@@ -1,23 +1,27 @@
 <template>
   <v-sheet rounded="lg" color="#090c10">
-    <v-card-title class="d-flex align-center px-4 py-3">
-      <span class="text-subtitle-1 text-sm-h6 text-md-h5">{{ title }}</span>
-      <v-spacer></v-spacer>
-      <v-btn
-        v-if="showRefreshButton"
-        icon="mdi-refresh"
-        variant="text"
-        size="small"
-        @click="$emit('refresh')"
-        :loading="loading"
-      ></v-btn>
-    </v-card-title>
-    <v-divider></v-divider>
+    <slot name="header">
+      <v-card-title class="d-flex align-center px-4 py-3">
+        <span class="text-subtitle-1 text-sm-h6 text-md-h5">{{ title }}</span>
+        <v-spacer></v-spacer>
+        <v-btn
+          v-if="showRefreshButton"
+          icon="mdi-refresh"
+          variant="text"
+          size="small"
+          @click="$emit('refresh')"
+          :loading="loading"
+        ></v-btn>
+      </v-card-title>
+      <v-divider></v-divider>
+    </slot>
 
     <v-data-table
       :headers="headers"
       :items="ignoreListItems"
       :items-per-page="itemsPerPage"
+      :no-data-text="noDataText"
+      :loading="loading"
       mobile-breakpoint="md"
       class="ignore-list-table app-table"
       density="compact"
@@ -49,17 +53,25 @@
 
       <!-- First Seen Column -->
       <template v-slot:item.first_seen="{ item }">
-        <span class="date-column">{{ formatMixedTimestamp(item.first_seen) }}</span>
+        <span class="date-column">{{ item.first_seen ? formatMixedTimestamp(item.first_seen) : "-" }}</span>
       </template>
       
       <!-- Last Seen Column -->
       <template v-slot:item.last_seen="{ item }">
-        <span class="date-column">{{ formatMixedTimestamp(item.last_seen) }}</span>
+        <span class="date-column">{{ showCleanupColumns ? formatDateWithDaysAgo(item.last_seen) : (item.last_seen ? formatMixedTimestamp(item.last_seen) : "N/A") }}</span>
       </template>
 
       <!-- Times Seen Column -->
       <template v-slot:item.times_seen="{ item }">
         <span class="text-white">{{ item.times_seen }}</span>
+      </template>
+
+      <template v-slot:item.added="{ item }">
+        <span class="date-column">{{ formatDate(item.added).slice(0, 10) }}</span>
+      </template>
+
+      <template v-slot:item.reason="{ item }">
+        <span class="text-white">{{ item.reason ? reasonLabels[item.reason] : "-" }}</span>
       </template>
 
       <!-- Delete Column -->
@@ -70,7 +82,7 @@
           size="small"
           color="error"
           @click="deleteIgnoreListItem(item)"
-          :disabled="actionInProgress"
+          :disabled="actionInProgress || loading"
           title="Delete Allow List Item"
         >
           <v-icon>mdi-close</v-icon>
@@ -81,46 +93,62 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import type { IgnoreListItem } from "@/types/alerts";
+import { computed, ref } from "vue";
+import type { IgnoreListTableItem, StaleIgnoreListItem } from "@/types/alerts";
 import { deleteIgnoreListItem as apiDeleteIgnoreListItem } from "@/services/hosts";
-import { formatMixedTimestamp } from "@/utils/date";
+import { formatDate, formatDateWithDaysAgo, formatMixedTimestamp } from "@/utils/date";
 import { getProtocolName } from "@/utils/protocol";
 import { useNotificationStore } from "@/stores/notification";
 
 // Define props for the component
-const props = defineProps<{
-  ignoreListItems: IgnoreListItem[];
+const props = withDefaults(defineProps<{
+  ignoreListItems: IgnoreListTableItem[];
   title?: string;
   loading?: boolean;
   showRefreshButton?: boolean;
   itemsPerPage?: number;
-}>();
+  noDataText?: string;
+  showCleanupColumns?: boolean;
+}>(), {
+  title: "Allow List",
+  loading: false,
+  itemsPerPage: 50,
+});
 
 // Define emits for the component
 const emit = defineEmits<{
   (e: "refresh"): void;
+  (e: "deleted", id: string): void;
 }>();
 
 // Default values for props
-const title = props.title || "Allow List";
-const loading = props.loading || false;
-const itemsPerPage = props.itemsPerPage || 50;
 const actionInProgress = ref(false);
 
 // Get notification store
 const notificationStore = useNotificationStore();
 
 // Table headers
-const headers = [
+const reasonLabels: Record<StaleIgnoreListItem["reason"], string> = {
+  inactive: "Inactive",
+  no_flow_history: "No flow history",
+  unknown_last_seen: "Unknown last seen",
+};
+
+const headers = computed(() => [
   { title: "Allow List ID", key: "id", sortable: true },
   { title: "Source IP", key: "src_ip", sortable: true },
   { title: "Dest IP", key: "dst_ip", sortable: true },
   { title: "Dest Port", key: "dst_port", sortable: true },
   { title: "Protocol", key: "protocol", sortable: true },
-  { title: "First Seen", key: "first_seen", sortable: true },
+  props.showCleanupColumns
+    ? { title: "Added", key: "added", sortable: true }
+    : { title: "First Seen", key: "first_seen", sortable: true },
   { title: "Last Seen", key: "last_seen", sortable: true },
-  { title: "Times Seen", key: "times_seen", sortable: true, width: "130px" },
+  ...(props.showCleanupColumns
+    ? [
+        { title: "Reason", key: "reason", sortable: true },
+      ]
+    : [{ title: "Times Seen", key: "times_seen", sortable: true, width: "130px" }]),
   {
     title: "Delete",
     key: "delete",
@@ -128,17 +156,18 @@ const headers = [
     sortable: false,
     width: "50px",
   },
-];
+]);
 
 // Action handlers
-const deleteIgnoreListItem = async (item: IgnoreListItem) => {
-  if (actionInProgress.value) return;
+const deleteIgnoreListItem = async (item: IgnoreListTableItem) => {
+  if (actionInProgress.value || props.loading) return;
   actionInProgress.value = true;
 
   try {
     await apiDeleteIgnoreListItem(item.id);
 
     notificationStore.showSuccess("Allow list item deleted successfully");
+    emit("deleted", item.id);
 
     // Refresh the data
     emit("refresh");

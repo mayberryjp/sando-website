@@ -67,3 +67,26 @@ export interface IgnoreListItem {
   first_seen: string;
   last_seen: string;
 }
+
+export interface StaleIgnoreListItem {
+  ignorelist_id: string;
+  src_ip: string;
+  dst_ip: string;
+  dst_port: number | "*";
+  protocol: string | number;
+  added: string | null;
+  enabled: number;
+  last_seen: string | null;
+  reason: "inactive" | "no_flow_history" | "unknown_last_seen";
+}
+
+export interface IgnoreListTableItem extends Pick<
+  IgnoreListItem, "id" | "src_ip" | "dst_ip" | "dst_port" | "protocol"
+> {
+  first_seen?: string;
+  times_seen?: number;
+  last_seen: string | null;
+  added?: string | null;
+  enabled?: number;
+  reason?: StaleIgnoreListItem["reason"];
+}

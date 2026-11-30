@@ -22,6 +22,9 @@
 
           <v-tab value="discovery">Discovery</v-tab>
           <v-tab value="filtering">Filtering</v-tab>
+          <v-tab value="sender-stats">SENDER STATS</v-tab>
+          <v-tab value="synthetics">Synthetics</v-tab>
+          <v-tab value="allowlist-cleanup">ALLOWLIST CLEANUP</v-tab>
           <v-tab value="dhcp-logs">DHCP Logs</v-tab>
           <v-tab value="collaboration">Collaboration</v-tab>
           <!-- Advanced -->
@@ -32,7 +35,7 @@
       <!-- Right side content -->
       <v-col cols="12" lg="9">
         <v-card-text>
-          <router-view v-if="activeTab === 'dhcp-logs'" />
+          <router-view v-if="activeTab === 'sender-stats' || activeTab === 'synthetics' || activeTab === 'dhcp-logs' || activeTab === 'allowlist-cleanup'" />
           <v-window v-else v-model="activeTab">
             <!-- Configuration Tabs -->
             <!-- Home Network Settings -->
@@ -267,13 +270,27 @@ const route = useRoute();
 const router = useRouter();
 const selectedTab = ref("home-network");
 const activeTab = computed({
-  get: () => route.name === "dhcpLogs" ? "dhcp-logs" : selectedTab.value,
+  get: () => {
+    if (route.name === "senderStats") return "sender-stats";
+    if (route.name === "synthetics") return "synthetics";
+    if (route.name === "dhcpLogs") return "dhcp-logs";
+    if (route.name === "allowlistCleanup") return "allowlist-cleanup";
+    return selectedTab.value;
+  },
   set: (value: string) => {
-    if (value === "dhcp-logs") {
+    if (value === "sender-stats") {
+      router.push({ name: "senderStats" });
+    } else if (value === "synthetics") {
+      router.push({ name: "synthetics" });
+    } else if (value === "dhcp-logs") {
       router.push({ name: "dhcpLogs" });
+    } else if (value === "allowlist-cleanup") {
+      router.push({ name: "allowlistCleanup" });
     } else {
       selectedTab.value = value;
-      if (route.name === "dhcpLogs") router.push({ name: "settings" });
+      if (route.name === "senderStats" || route.name === "synthetics" || route.name === "dhcpLogs" || route.name === "allowlistCleanup") {
+        router.push({ name: "settings" });
+      }
     }
   },
 });

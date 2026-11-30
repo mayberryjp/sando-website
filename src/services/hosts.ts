@@ -23,6 +23,7 @@ export const updateAlertIfOffline = async (
 };
 import api from "./api";
 import type { DockerHost } from "@/types/localhosts";
+import type { StaleIgnoreListItem } from "@/types/alerts";
 
 export const getLocalhosts = async () => {
   try {
@@ -145,6 +146,15 @@ export const deleteIgnoreListItem = async (allowlistId: string) => {
     return response;
   } catch (error) {
     console.error("Error deleting ignore list item:", error);
+    throw error;
+  }
+};
+
+export const getStaleIgnoreListEntries = async () => {
+  try {
+    return await api.get<StaleIgnoreListItem[]>("ignorelist/stale");
+  } catch (error) {
+    console.error("Error fetching stale ignore list entries:", error);
     throw error;
   }
 };

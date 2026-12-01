@@ -64,8 +64,19 @@ export interface IgnoreListItem {
   dst_port: number | "*";
   protocol: string | number;
   times_seen: number;
-  first_seen: string;
-  last_seen: string;
+  packets: number;
+  bytes: number;
+  first_seen: string | null;
+  last_seen: string | null;
+}
+
+export interface IgnoreListPolicyItem {
+  ignorelist_id: string;
+  src_ip: string;
+  dst_ip: string;
+  dst_port: number | "*";
+  protocol: string | number;
+  added: string | null;
 }
 
 export interface StaleIgnoreListItem {
@@ -75,18 +86,20 @@ export interface StaleIgnoreListItem {
   dst_port: number | "*";
   protocol: string | number;
   added: string | null;
-  enabled: number;
+  enabled: 0 | 1;
   last_seen: string | null;
-  reason: "inactive" | "no_flow_history" | "unknown_last_seen";
+  times_seen: number;
+  packets: number;
+  bytes: number;
+  reason: "inactive" | "unknown_last_seen";
 }
 
 export interface IgnoreListTableItem extends Pick<
-  IgnoreListItem, "id" | "src_ip" | "dst_ip" | "dst_port" | "protocol"
+  IgnoreListItem, "id" | "src_ip" | "dst_ip" | "dst_port" | "protocol" | "times_seen" | "packets" | "bytes"
 > {
-  first_seen?: string;
-  times_seen?: number;
+  first_seen?: string | null;
   last_seen: string | null;
   added?: string | null;
-  enabled?: number;
+  enabled?: 0 | 1;
   reason?: StaleIgnoreListItem["reason"];
 }

@@ -101,13 +101,30 @@ There is currently no manual allow-list rule form in this frontend.
 Open **Settings > ALLOWLIST CLEANUP** at `/settings/allowlist-cleanup`.
 The page reuses the Host Allow List table styling and loads all entries from
 `GET /api/ignorelist/stale`. The backend decides eligibility; the frontend does
-not apply a separate 90-day cutoff or exclude entries with missing dates.
-Columns show the rule, source, destination, port, protocol, added date, last seen,
-and cleanup reason. Last seen includes calendar-day age, for example
-`2026-10-31 (30d ago)`. Missing dates display a dash.
+not compare timestamps with the browser clock.
+Columns show the rule, source, destination, port, protocol, last seen,
+cleanup reason, and rule-owned activity totals. Both host allow
+lists and cleanup candidates show `times_seen` as **Flows**, plus
+**Packets** and raw **Bytes** totals, including zero. These persistent counters
+and timestamps come directly from each rule, not retained flow history or
+host-local traffic. They cover the entire rule since tracking began; overlapping
+rules each retain their full totals, so they are not summed as unique traffic.
+Null activity shows
+**Not observed**. Timestamps retain the supplied wall-clock value and are labeled
+**Server local time**; no timezone conversion is applied.
 Delete individual entries using `DELETE /api/ignorelist/{ignorelist_id}`.
 Refresh reloads the list; failures display a notification and allow retry.
-The Advanced bulk-cleanup action is unchanged.
+**Delete all eligible rules** requires confirmation and calls
+`DELETE /api/ignorelist/stale` without a body. The server rechecks all rules,
+including disabled rules and newly created rules with no recorded activity.
+Eligibility is null `last_seen` or `last_seen` strictly older than 30 days.
+The result reports the actual deletion count, including zero, and refreshes the
+preview, policy, and any visible host allow list. Advanced links to this preview.
+
+Policy requests to `GET /api/ignorelist` cache the array and exact ETag per backend.
+A 304 retains the cached body. Host activity and cleanup previews always refresh
+independently of policy ETags. Deployment requires an initialized backend schema;
+the frontend does not migrate or backfill activity.
 
 ## DHCP history
 

@@ -288,6 +288,7 @@ import AppSkeleton from "@/components/base/AppSkeleton.vue";
 import EditHostDetail from "@/components/host-details/EditHostDetail.vue";
 import InlineSvg from "@/components/base/InlineSvg.vue";
 import { useNotificationStore } from "@/stores/notification";
+import { useIgnoreListStore } from "@/stores/ignorelist";
 
 const route = useRoute();
 const router = useRouter();
@@ -303,6 +304,12 @@ const ignoreListItems = ref<IgnoreListItem[]>([]);
 const ignoreListLoading = ref(false);
 
 const notificationStore = useNotificationStore();
+const ignoreListStore = useIgnoreListStore();
+
+watch(
+  () => ignoreListStore.cleanupRevision,
+  () => fetchIgnoreList(ip_address.value)
+);
 
 // Utility function to check if edit mode should be active (0 = false, 1 = true)
 const isEditModeActive = (query: any): boolean => {

@@ -6,6 +6,7 @@ import ts from "typescript";
 import { isAxiosError } from "axios";
 import { compileScript, parse } from "@vue/compiler-sfc";
 import * as vue from "vue";
+import { renderToString } from "vue/server-renderer";
 
 const loadModule = (path, imports = {}, source = readFileSync(new URL(path, import.meta.url), "utf8")) => {
   const { outputText } = ts.transpileModule(
@@ -29,22 +30,25 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
       ignorelist_id: "example-old-rule", src_ip: "10.0.20.4", dst_ip: "*",
       dst_port: 443, protocol: 6, added: "2026-10-01 08:00:00", enabled: 1,
       last_seen: "2026-10-20 12:00:00", reason: "inactive",
+      times_seen: 12, packets: 240, bytes: 153600,
     },
     {
       ignorelist_id: "example-unseen-rule", src_ip: "10.0.20.0", dst_ip: "8.8.8.8",
       dst_port: 53, protocol: 17, added: "2026-11-29 09:00:00", enabled: 1,
-      last_seen: null, reason: "no_flow_history",
+      last_seen: null, reason: "unknown_last_seen",
+      times_seen: 0, packets: 0, bytes: 0,
     },
     {
       ignorelist_id: "example-unknown-date-rule", src_ip: "*", dst_ip: "10.0.20.10",
       dst_port: "*", protocol: 6, added: null, enabled: 0,
       last_seen: null, reason: "unknown_last_seen",
+      times_seen: 13, packets: 250, bytes: 154600,
     },
   ];
 
-  const loadComponent = (path, imports) => {
+  const loadComponent = (path, imports, inlineTemplate = false) => {
     const { descriptor } = parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-    const script = compileScript(descriptor, { id: "ignorelist-test" });
+    const script = compileScript(descriptor, { id: "ignorelist-test", inlineTemplate });
     return loadModule(path, imports, script.content).default;
   };
 
@@ -78,6 +82,8 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
         if (fail) throw new Error("Unavailable");
         return { data: staleEntries };
       } },
+      "@/stores/ignorelist": { useIgnoreListStore: () => ({}) },
+      axios: { isAxiosError },
       "@/stores/notification": { useNotificationStore: () => ({
         showError: message => errors.push(message),
       }) },
@@ -91,6 +97,9 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     assert.equal(state.tableItems.value[2].added, null);
     assert.equal(state.tableItems.value[2].enabled, 0);
     assert.equal(state.tableItems.value[2].dst_port, "*");
+    assert.deepEqual(Array.from(state.tableItems.value, item => [
+      item.times_seen, item.packets, item.bytes,
+    ]), [[12, 240, 153600], [0, 0, 0], [13, 250, 154600]]);
 
     state.removeEntry("example-unseen-rule");
     fail = true;
@@ -137,12 +146,16 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     const keys = () => Array.from(state.headers.value, header => header.key);
     assert.ok(keys().includes("first_seen"));
     assert.ok(keys().includes("times_seen"));
+    assert.ok(keys().includes("packets"));
+    assert.ok(keys().includes("bytes"));
     assert.ok(!keys().includes("added"));
     props.showCleanupColumns = true;
-    assert.ok(keys().includes("added"));
+    assert.ok(!keys().includes("added"));
     assert.ok(keys().includes("reason"));
     assert.ok(!keys().includes("enabled"));
-    assert.ok(!keys().includes("times_seen"));
+    assert.ok(keys().includes("times_seen"));
+    assert.ok(keys().includes("packets"));
+    assert.ok(keys().includes("bytes"));
 
     const item = { ...staleEntries[2], id: staleEntries[2].ignorelist_id };
     props.loading = true;
@@ -160,6 +173,267 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     assert.equal(errors.length, 1);
     assert.equal(state.actionInProgress.value, false);
   });
+
+test("policy cache preserves exact validators, replaces 200 bodies, and is scoped to the backend", async () => {
+  const first = [{ ignorelist_id: "first", dst_port: 0 }];
+  const second = [{ ignorelist_id: "second", dst_port: "*" }];
+  const replies = [
+    { status: 200, data: first, headers: { etag: '"policy-1"' } },
+    { status: 304, get data() { throw new Error("304 has no body"); } },
+    { status: 200, data: second, headers: { etag: '"policy-2"' } },
+    { status: 200, data: [], headers: {} },
+    { status: 304, get data() { throw new Error("304 has no body"); } },
+    { status: 200, data: [], headers: {} },
+  ];
+  const requests = [];
+  const api = {
+    defaults: { baseURL: "https://first.example/api" },
+    async get(url, config) {
+      requests.push({ url, config });
+      return replies.shift();
+    },
+  };
+  const service = loadModule("../src/services/hosts.ts", { "./api": { default: api } });
+  assert.equal(await service.getIgnoreListPolicy(), first);
+  assert.equal(requests[0].config.headers["If-None-Match"], undefined);
+  assert.equal(await service.getIgnoreListPolicy(), first);
+  assert.equal(requests[1].config.headers["If-None-Match"], '"policy-1"');
+  assert.equal(requests[1].config.validateStatus(304), true);
+  assert.equal(requests[1].config.validateStatus(500), false);
+  assert.equal(await service.getIgnoreListPolicy(), second);
+  api.defaults.baseURL = "https://second.example/api";
+  assert.equal((await service.getIgnoreListPolicy()).length, 0);
+  assert.equal(requests[3].config.headers["If-None-Match"], undefined);
+  api.defaults.baseURL = "https://first.example/api";
+  assert.equal(await service.getIgnoreListPolicy(), second);
+  assert.equal(requests[4].config.headers["If-None-Match"], '"policy-2"');
+  await service.getIgnoreListPolicy();
+  assert.equal(requests[5].config.headers["If-None-Match"], '"policy-2"');
+});
+
+test("uncached policy requests are unconditional, and failures do not create a cache body", async () => {
+  let calls = 0;
+  const failure = new Error("Unavailable");
+  const service = loadModule("../src/services/hosts.ts", {
+    "./api": { default: {
+      defaults: { baseURL: "https://example/api" },
+      async get(url, config) {
+        assert.equal(config.headers["If-None-Match"], undefined);
+        calls++;
+        if (calls === 1) throw failure;
+        if (calls === 2) return { status: 304 };
+        return { status: 200, data: [], headers: {} };
+      },
+    } },
+  });
+  await assert.rejects(service.getIgnoreListPolicy(), error => error === failure);
+  await assert.rejects(service.getIgnoreListPolicy(), /without a cached body/);
+  assert.equal((await service.getIgnoreListPolicy()).length, 0);
+  await service.getIgnoreListPolicy();
+});
+
+test("policy 304 never prevents independent host activity and preview refreshes", async () => {
+  let policyCalls = 0;
+  let activityCalls = 0;
+  let previewCalls = 0;
+  const service = loadModule("../src/services/hosts.ts", {
+    "./api": { default: {
+      defaults: { baseURL: "https://example/api" },
+      async get(url) {
+        if (url === "ignorelist") {
+          return policyCalls++ === 0
+            ? { status: 200, data: [], headers: { etag: '"same-policy"' } }
+            : { status: 304 };
+        }
+        if (url === "ignorelist/ip/10.0.20.4") {
+          activityCalls++;
+          return { data: [{
+            id: "own-rule", times_seen: activityCalls === 1 ? 0 : 2,
+            packets: activityCalls === 1 ? 0 : 10,
+            bytes: activityCalls === 1 ? 0 : 1000,
+            first_seen: "2026-11-25 09:00:00",
+            last_seen: activityCalls === 1 ? null : "2026-12-01 10:30:00",
+          }] };
+        }
+        assert.equal(url, "ignorelist/stale");
+        return { data: previewCalls++ === 0 ? staleEntries : [] };
+      },
+    } },
+  });
+  await service.getIgnoreListPolicy();
+  const initialActivity = (await service.getLocalhostIgnoreList("10.0.20.4")).data[0];
+  assert.equal(initialActivity.last_seen, null);
+  assert.equal(initialActivity.times_seen, 0);
+  assert.equal(initialActivity.packets, 0);
+  assert.equal(initialActivity.bytes, 0);
+  assert.equal((await service.getStaleIgnoreListEntries()).data.length, 3);
+  await service.getIgnoreListPolicy();
+  const activity = (await service.getLocalhostIgnoreList("10.0.20.4")).data[0];
+  assert.equal(activity.times_seen, 2);
+  assert.equal(activity.packets, 10);
+  assert.equal(activity.bytes, 1000);
+  assert.equal(activity.first_seen, "2026-11-25 09:00:00");
+  assert.equal(activity.last_seen, "2026-12-01 10:30:00");
+  assert.equal((await service.getStaleIgnoreListEntries()).data.length, 0);
+});
+
+test("bulk service sends no body and cleanup store notifies visible hosts only on success", async () => {
+  const requests = [];
+  let fail = false;
+  const service = loadModule("../src/services/hosts.ts", {
+    "./api": { default: { async delete(...args) {
+      requests.push(args);
+      if (fail) throw new Error("Unavailable");
+      return { data: { deleted_count: 0 } };
+    } } },
+  });
+  const { useIgnoreListStore } = loadModule("../src/stores/ignorelist.ts", {
+    vue,
+    pinia: { defineStore: (name, setup) => setup },
+    "@/services/hosts": service,
+  });
+  const store = useIgnoreListStore();
+  assert.equal((await store.deleteStaleEntries()).data.deleted_count, 0);
+  assert.deepEqual(requests[0], ["ignorelist/stale"]);
+  assert.equal(store.cleanupRevision.value, 1);
+  fail = true;
+  await assert.rejects(store.deleteStaleEntries(), /Unavailable/);
+  assert.equal(store.cleanupRevision.value, 1);
+});
+
+test("bulk cleanup requires confirmation, reports actual zero, and refreshes preview and policy", async () => {
+  const successes = [];
+  const errors = [];
+  let deletes = 0;
+  let previews = 0;
+  let policies = 0;
+  let failDelete = false;
+  let failPreview = false;
+  let failPolicy = false;
+  const component = loadComponent("../src/components/settings/AllowlistCleanup.vue", {
+    vue: { ...vue, onMounted() {} },
+    axios: { isAxiosError },
+    "@/components/host-details/IgnoreList.vue": { default: {} },
+    "@/services/hosts": {
+      async getStaleIgnoreListEntries() {
+        previews++;
+        if (failPreview) throw new Error("Preview unavailable");
+        return { data: previews === 1 ? staleEntries : [] };
+      },
+      async getIgnoreListPolicy() {
+        policies++;
+        if (failPolicy) throw new Error("Policy unavailable");
+        return [];
+      },
+    },
+    "@/stores/ignorelist": { useIgnoreListStore: () => ({
+      async deleteStaleEntries() {
+        deletes++;
+        if (failDelete) throw {
+          isAxiosError: true,
+          response: { data: { error: "Failed to delete stale ignorelist entries" } },
+        };
+        return { data: { deleted_count: 0 } };
+      },
+    }) },
+    "@/stores/notification": { useNotificationStore: () => ({
+      showError: message => errors.push(message),
+      showSuccess: message => successes.push(message),
+    }) },
+  });
+  const state = component.setup({}, { expose() {} });
+  await state.loadEntries();
+  await state.deleteEntries();
+  assert.equal(deletes, 0);
+  state.confirmDialog.value = true;
+  await state.deleteEntries();
+  assert.equal(successes[0], "Deleted 0 stale allow-list entries.");
+  assert.equal(state.tableItems.value.length, 0);
+  assert.equal(state.confirmDialog.value, false);
+  assert.equal(previews, 2);
+  assert.equal(policies, 1);
+
+  failDelete = true;
+  state.confirmDialog.value = true;
+  await state.deleteEntries();
+  assert.equal(successes.length, 1);
+  assert.equal(errors.at(-1), "Failed to delete stale ignorelist entries");
+  assert.equal(previews, 2);
+  assert.equal(policies, 1);
+  assert.equal(state.confirmDialog.value, true);
+  assert.equal(state.deleting.value, false);
+
+  failDelete = false;
+  failPreview = true;
+  failPolicy = true;
+  await state.deleteEntries();
+  assert.equal(successes.length, 2);
+  assert.match(state.errorMessage.value, /Failed to load/);
+  assert.ok(errors.some(message => /Cleanup succeeded.*policy failed/.test(message)));
+});
+
+test("host and cleanup tables render raw rule counters, null activity, and server wall clocks", async () => {
+  const component = loadComponent("../src/components/host-details/IgnoreList.vue", {
+    vue,
+    "@/services/hosts": { deleteIgnoreListItem() {} },
+    "@/utils/protocol": { getProtocolName: value => value },
+    "@/stores/notification": { useNotificationStore: () => ({}) },
+  }, true);
+  const render = async (items, showCleanupColumns = false) => {
+    const app = vue.createSSRApp(component, { ignoreListItems: items, showCleanupColumns });
+    app.component("v-data-table", {
+      props: ["headers", "items", "itemValue"],
+      setup(props, { slots }) {
+        assert.equal(props.itemValue, showCleanupColumns ? "ignorelist_id" : "id");
+        return () => vue.h("table", [
+          ...props.headers.map(header => vue.h("th", header.title)),
+          ...props.items.map(item => vue.h("tr", props.headers.map(header =>
+            vue.h("td", slots[`item.${header.key}`]?.({ item }))
+          ))),
+        ]);
+      },
+    });
+    for (const name of ["v-sheet", "v-card-title", "v-spacer", "v-btn", "v-divider", "v-icon"]) {
+      app.component(name, { setup: (_, { slots }) => () => vue.h("div", slots.default?.()) });
+    }
+    return renderToString(app);
+  };
+  const html = await render([
+    { id: "observed", src_ip: "10.0.20.4", dst_ip: "*", dst_port: 0, protocol: 1,
+      times_seen: 2, packets: 10, bytes: 1000,
+      first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
+    { id: "unobserved", times_seen: 0, packets: 0, bytes: 0, first_seen: null, last_seen: null },
+    { id: "overlapping", times_seen: 2, packets: 10, bytes: 1000,
+      first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
+    { id: "observed-with-zero-counters", times_seen: 0, packets: 0, bytes: 0,
+      first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
+  ]);
+  assert.ok(html.includes("2026-11-25 23:59:59"));
+  assert.ok(html.includes("2026-12-01 00:00:01"));
+  assert.equal(html.match(/Not observed/g)?.length, 2);
+  assert.ok(html.includes("Server local time"));
+  assert.ok(html.includes('class="text-white">0</span>'));
+  const counterCells = (count, packets, bytes) =>
+    [count, packets, bytes].map(value => `<td><span class="text-white">${value}</span></td>`).join("");
+  assert.equal(html.split(counterCells(2, 10, 1000)).length - 1, 2);
+  assert.equal(html.split(counterCells(0, 0, 0)).length - 1, 2);
+  for (const label of ["Flows", "Packets", "Bytes"]) {
+    assert.ok(html.includes(`<th>${label}</th>`));
+  }
+  const cleanup = await render(staleEntries.map(item => ({ ...item, id: item.ignorelist_id })), true);
+  assert.ok(!cleanup.includes("Disabled"));
+  assert.ok(!cleanup.includes("Added (Server local time)"));
+  assert.ok(!cleanup.includes("2026-10-01 08:00:00"));
+  assert.ok(cleanup.includes("No recorded activity"));
+  assert.ok(cleanup.includes("No observed matches for more than 30 days"));
+  assert.ok(!cleanup.includes("No flow history"));
+  for (const label of ["Flows", "Packets", "Bytes"]) {
+    assert.ok(cleanup.includes(`<th>${label}</th>`));
+  }
+  assert.ok(cleanup.includes(counterCells(12, 240, 153600)));
+  assert.ok(cleanup.includes(counterCells(0, 0, 0)));
+  assert.ok(cleanup.includes(counterCells(13, 250, 154600)));
+});
 const dates = loadModule("../src/utils/date.ts");
 
 test("cleanup last-seen dates show calendar-day age without shifting the recorded date", () => {

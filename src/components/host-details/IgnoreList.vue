@@ -22,6 +22,7 @@
       :items-per-page="itemsPerPage"
       :no-data-text="noDataText"
       :loading="loading"
+      :item-value="showCleanupColumns ? 'ignorelist_id' : 'id'"
       mobile-breakpoint="md"
       class="ignore-list-table app-table"
       density="compact"
@@ -53,12 +54,12 @@
 
       <!-- First Seen Column -->
       <template v-slot:item.first_seen="{ item }">
-        <span class="date-column">{{ item.first_seen ? formatMixedTimestamp(item.first_seen) : "-" }}</span>
+        <span class="date-column">{{ item.first_seen ?? "Not observed" }}</span>
       </template>
       
       <!-- Last Seen Column -->
       <template v-slot:item.last_seen="{ item }">
-        <span class="date-column">{{ showCleanupColumns ? formatDateWithDaysAgo(item.last_seen) : (item.last_seen ? formatMixedTimestamp(item.last_seen) : "N/A") }}</span>
+        <span class="date-column">{{ item.last_seen ?? "Not observed" }}</span>
       </template>
 
       <!-- Times Seen Column -->
@@ -66,8 +67,12 @@
         <span class="text-white">{{ item.times_seen }}</span>
       </template>
 
-      <template v-slot:item.added="{ item }">
-        <span class="date-column">{{ formatDate(item.added).slice(0, 10) }}</span>
+      <template v-slot:item.packets="{ item }">
+        <span class="text-white">{{ item.packets }}</span>
+      </template>
+
+      <template v-slot:item.bytes="{ item }">
+        <span class="text-white">{{ item.bytes }}</span>
       </template>
 
       <template v-slot:item.reason="{ item }">
@@ -96,7 +101,6 @@
 import { computed, ref } from "vue";
 import type { IgnoreListTableItem, StaleIgnoreListItem } from "@/types/alerts";
 import { deleteIgnoreListItem as apiDeleteIgnoreListItem } from "@/services/hosts";
-import { formatDate, formatDateWithDaysAgo, formatMixedTimestamp } from "@/utils/date";
 import { getProtocolName } from "@/utils/protocol";
 import { useNotificationStore } from "@/stores/notification";
 
@@ -129,9 +133,8 @@ const notificationStore = useNotificationStore();
 
 // Table headers
 const reasonLabels: Record<StaleIgnoreListItem["reason"], string> = {
-  inactive: "Inactive",
-  no_flow_history: "No flow history",
-  unknown_last_seen: "Unknown last seen",
+  inactive: "No observed matches for more than 30 days",
+  unknown_last_seen: "No recorded activity",
 };
 
 const headers = computed(() => [
@@ -140,15 +143,18 @@ const headers = computed(() => [
   { title: "Dest IP", key: "dst_ip", sortable: true },
   { title: "Dest Port", key: "dst_port", sortable: true },
   { title: "Protocol", key: "protocol", sortable: true },
-  props.showCleanupColumns
-    ? { title: "Added", key: "added", sortable: true }
-    : { title: "First Seen", key: "first_seen", sortable: true },
-  { title: "Last Seen", key: "last_seen", sortable: true },
+  ...(!props.showCleanupColumns
+    ? [{ title: "First Seen (Server local time)", key: "first_seen", sortable: true }]
+    : []),
+  { title: "Last Seen (Server local time)", key: "last_seen", sortable: true },
+  { title: "Flows", key: "times_seen", sortable: true },
+  { title: "Packets", key: "packets", sortable: true },
+  { title: "Bytes", key: "bytes", sortable: true },
   ...(props.showCleanupColumns
     ? [
         { title: "Reason", key: "reason", sortable: true },
       ]
-    : [{ title: "Times Seen", key: "times_seen", sortable: true, width: "130px" }]),
+    : []),
   {
     title: "Delete",
     key: "delete",

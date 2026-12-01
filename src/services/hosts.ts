@@ -23,7 +23,35 @@ export const updateAlertIfOffline = async (
 };
 import api from "./api";
 import type { DockerHost } from "@/types/localhosts";
-import type { StaleIgnoreListItem } from "@/types/alerts";
+import type { IgnoreListItem, IgnoreListPolicyItem, StaleIgnoreListItem } from "@/types/alerts";
+
+const ignoreListPolicyCache = new Map<string, {
+  data: IgnoreListPolicyItem[];
+  etag?: string;
+}>();
+
+export const getIgnoreListPolicy = async () => {
+  const backend = api.defaults.baseURL ?? "";
+  const cached = ignoreListPolicyCache.get(backend);
+  try {
+    const response = await api.get<IgnoreListPolicyItem[]>("ignorelist", {
+      headers: cached?.etag ? { "If-None-Match": cached.etag } : {},
+      validateStatus: status => status === 200 || status === 304,
+    });
+    if (response.status === 304) {
+      if (!cached) throw new Error("Ignore-list policy returned 304 without a cached body.");
+      return cached.data;
+    }
+    ignoreListPolicyCache.set(backend, {
+      data: response.data,
+      etag: response.headers.etag,
+    });
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching ignore list policy:", error);
+    throw error;
+  }
+};
 
 export const getLocalhosts = async () => {
   try {
@@ -132,7 +160,7 @@ export const autoClassifyDevice = async (ip_address: string) => {
 
 export const getLocalhostIgnoreList = async (ip_address: string) => {
   try {
-    const response = await api.get(`ignorelist/ip/${ip_address}`);
+    const response = await api.get<IgnoreListItem[]>(`ignorelist/ip/${ip_address}`);
     return response;
   } catch (error) {
     console.error("Error fetching host ignore list:", error);

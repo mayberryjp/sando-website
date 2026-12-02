@@ -414,16 +414,28 @@ const deleteAlert = async (alert: Alert) => {
   }
 };
 
+const getAllowlistFlow = (alert: Alert) => {
+  const flow = parseFlow(alert.flow);
+  if (
+    alert.category === "New inbound connection detected" &&
+    (!flow.src_ip || !flow.dst_ip || flow.dst_port === "" || flow.protocol === "")
+  ) {
+    throw new Error("Inbound allowlisting requires flow source, destination, service port, and protocol.");
+  }
+  return flow;
+};
+
 const whitelistExactFlow = async (alert: Alert) => {
   if (actionInProgress.value) return;
   actionInProgress.value = true;
 
   try {
-    const flowData = parseFlow(alert.flow);
+    const flowData = getAllowlistFlow(alert);
+    const isInbound = alert.category === "New inbound connection detected";
 
     const payload: WhitelistPayload = {
-      ignorelist_id: `IgnoreList_${alert.id}_Flow`,
-      src_ip: alert.ip_address,
+      ignorelist_id: isInbound ? "AllowExactFlow" : `IgnoreList_${alert.id}_Flow`,
+      src_ip: isInbound ? flowData.src_ip : alert.ip_address,
       dst_ip: flowData.dst_ip,
       dst_port: flowData.dst_port,
       protocol: flowData.protocol,
@@ -449,11 +461,12 @@ const whitelistSourceToPort = async (alert: Alert) => {
   actionInProgress.value = true;
 
   try {
-    const flowData = parseFlow(alert.flow);
+    const flowData = getAllowlistFlow(alert);
 
     const payload: WhitelistPayload = {
       ignorelist_id: `IgnoreList_${alert.id}_Port`,
-      src_ip: alert.ip_address,
+      src_ip: alert.category === "New inbound connection detected"
+        ? flowData.src_ip : alert.ip_address,
       dst_ip: "*",
       dst_port: flowData.dst_port,
       protocol: flowData.protocol,
@@ -479,11 +492,12 @@ const whitelistSourceToDestination = async (alert: Alert) => {
   actionInProgress.value = true;
 
   try {
-    const flowData = parseFlow(alert.flow);
+    const flowData = getAllowlistFlow(alert);
 
     const payload: WhitelistPayload = {
       ignorelist_id: `IgnoreList_${alert.id}_Destination`,
-      src_ip: alert.ip_address,
+      src_ip: alert.category === "New inbound connection detected"
+        ? flowData.src_ip : alert.ip_address,
       dst_ip: flowData.dst_ip,
       dst_port: "*",
       protocol: flowData.protocol,
@@ -509,7 +523,7 @@ const whitelistAsLocalServerExposed = async (alert: Alert) => {
   actionInProgress.value = true;
 
   try {
-    const flowData = parseFlow(alert.flow);
+    const flowData = getAllowlistFlow(alert);
 
     const payload: WhitelistPayload = {
       ignorelist_id: `IgnoreList_${alert.id}_LocalServerExposed`,

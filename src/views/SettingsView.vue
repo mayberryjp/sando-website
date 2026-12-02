@@ -268,30 +268,11 @@ const { lgAndUp } = useDisplay();
 
 const route = useRoute();
 const router = useRouter();
-const selectedTab = ref("home-network");
 const activeTab = computed({
-  get: () => {
-    if (route.name === "senderStats") return "sender-stats";
-    if (route.name === "synthetics") return "synthetics";
-    if (route.name === "dhcpLogs") return "dhcp-logs";
-    if (route.name === "allowlistCleanup") return "allowlist-cleanup";
-    return selectedTab.value;
-  },
+  get: () => typeof route.meta?.settingsTab === "string"
+    ? route.meta.settingsTab : "home-network",
   set: (value: string) => {
-    if (value === "sender-stats") {
-      router.push({ name: "senderStats" });
-    } else if (value === "synthetics") {
-      router.push({ name: "synthetics" });
-    } else if (value === "dhcp-logs") {
-      router.push({ name: "dhcpLogs" });
-    } else if (value === "allowlist-cleanup") {
-      router.push({ name: "allowlistCleanup" });
-    } else {
-      selectedTab.value = value;
-      if (route.name === "senderStats" || route.name === "synthetics" || route.name === "dhcpLogs" || route.name === "allowlistCleanup") {
-        router.push({ name: "settings" });
-      }
-    }
+    router.push(`/settings/${value}`);
   },
 });
 
@@ -359,6 +340,15 @@ const configurationDefinitions: ConfigurationDefinition[] = [
     details: "Detects new outbound connections initiated by hosts on the network. This helps identify new external communications.",
     default: "Disabled",
     suggested: "Enabled",
+  },
+  {
+    category: "Detections",
+    displayName: "New Inbound Detection",
+    type: "INT",
+    key: "NewInboundDetection",
+    details: "Detect connection attempts from outside your configured local networks to local services.",
+    default: "Disabled",
+    suggested: "Disabled",
   },
   {
     category: "Detections",
@@ -1112,7 +1102,9 @@ const groupedConfigurations = computed(() => {
       grouped[def.category] = [];
     }
 
-    const configValue = configurations.value[def.key];
+    const configValue = def.type === "INT"
+      ? Number(configurations.value[def.key] ?? 0)
+      : configurations.value[def.key];
     const setting: ConfigurationSetting = {
       ...def,
       value: def.type === "INT" ? undefined : configValue,
@@ -1170,7 +1162,15 @@ const updateConfigurationValue = async (setting: ConfigurationSetting) => {
     };
 
     await updateConfiguration(configUpdate);
-    configurations.value[setting.key] = setting.value;
+    if (setting.key === "NewInboundDetection") {
+      const { data } = await getConfigurations();
+      configurations.value = transformApiData(data);
+      if (Number(configurations.value[setting.key]) !== setting.value) {
+        throw new Error("Inbound detection configuration was not persisted.");
+      }
+    } else {
+      configurations.value[setting.key] = setting.value;
+    }
     showNotification("Configuration updated successfully", "success");
   } catch (error) {
     console.error("Error updating configuration:", error);

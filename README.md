@@ -82,7 +82,38 @@ and `id` tie-breaker. Time filters apply to the full loaded list using
 `first_seen`; only the table paginates, at 50 rows per page by default.
 There is no 50- or 100-detection dataset cap, so later pages remain accessible.
 
+## Settings navigation
+
+Each settings tab has its own URL, such as `/settings/detections` or
+`/settings/config-notifications`. Refreshing, bookmarking, and browser Back/Forward
+preserve the selected subpage. `/settings` opens `/settings/home-network`.
+Existing sender stats, synthetics, allowlist cleanup, and DHCP logs URLs remain
+unchanged.
+
 ## Allow-list ports
+
+### New Inbound Detection
+
+Deploy the updated backend before enabling **Settings > Detections >
+New Inbound Detection**, immediately after outbound detection. Its existing
+Alert / Notify / ReNotify checkboxes save `NewInboundDetection` as 0-3
+(disabled, record only, notify on new, notify on new and updated alerts).
+Missing configuration defaults to disabled; saves refetch and verify persistence.
+Changes apply on the next processor cycle without a restart.
+
+Local means included in Local Networks, not simply a private IP. The detector
+observes non-local clients contacting local services with destination port less
+than or equal to source port; this does not confirm a successful connection.
+Existing ignore rules, traffic filters, and host notification/exclusion settings
+still apply. Changing ephemeral source ports updates the same alert.
+
+Inbound **Allowlist Exact Flow** sends `AllowExactFlow` with the remote source,
+local destination, service port, and protocol from recorded flow data, without
+the ephemeral source port. The backend constructs the rule ID. Inbound
+allowlisting without the required flow data reports an error instead of
+guessing the protocol. Existing alert presentation is unchanged.
+
+### Port validation
 
 Allow-list actions preserve recorded port `0`, including ICMP and ICMPv6 flows.
 Zero is a literal recorded port value, not a wildcard or an ICMP type/code filter.

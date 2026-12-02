@@ -77,6 +77,8 @@ test("DHCP Logs inherits the full-width settings layout while host pages retain 
 
   for (const [path, fullWidth] of [
     ["/settings", true], ["/settings/dhcp-logs", true],
+    ["/settings/home-network", true], ["/settings/detections", true],
+    ["/settings/config-notifications", true], ["/settings/advanced", true],
     ["/settings/allowlist-cleanup", true],
     ["/settings/sender-stats", true],
     ["/settings/synthetics", true],

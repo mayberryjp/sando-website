@@ -75,7 +75,8 @@ const route = useRoute();
 // Routes that use the full content width with no HostList sidebar.
 const fullWidthRoute = computed(() =>
   route.matched.some(record =>
-    ["explore", "documentation", "settings"].some(name => record.name === name)
+    ["explore", "documentation", "settings"].some(name => record.name === name) ||
+    typeof record.meta.settingsTab === "string"
   )
 );
 </script>

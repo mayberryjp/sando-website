@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { compileScript, parse } from "@vue/compiler-sfc";
 import * as vue from "vue";
 import { createPinia, defineStore, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
 import ts from "typescript";
 
 const loadModule = (source, imports) => {
@@ -108,4 +109,194 @@ test("time filters retain more than 100 detections for the table to paginate", (
     { expose() {} }
   );
   assert.equal(unfiltered.filteredAlerts.value, alerts);
+});
+
+const loadSettings = (service, notifications = {}, routing = {}) => {
+  const { descriptor } = parse(readSource("../src/views/SettingsView.vue"));
+  const script = compileScript(descriptor, { id: "inbound-settings-test" });
+  const imports = {
+    vue: { ...vue, onMounted() {} },
+    "vue-router": { useRoute: () => ({}), useRouter: () => ({}), ...routing },
+    vuetify: { useDisplay: () => ({ lgAndUp: vue.ref(true) }) },
+    "@/services/settings": service,
+    "@/stores/notification": { useNotificationStore: () => ({
+      showSuccess() {}, showError() {}, ...notifications,
+    }) },
+  };
+  for (const match of script.content.matchAll(/from ["'](@\/components\/[^"']+)["']/g)) {
+    imports[match[1]] = { default: {} };
+  }
+  return loadModule(script.content, imports).default.setup({}, { expose() {} });
+};
+
+test("every settings tab restores from its URL and tab navigation follows browser history", async () => {
+  const source = readSource("../src/router/routes/privateRoutes.ts");
+  const imports = {};
+  for (const match of source.matchAll(/from ["'](@\/[^"']+\.vue)["']/g)) {
+    imports[match[1]] = { default: {} };
+  }
+  const routes = loadModule(
+    source.replace(/\(\) => import\("[^"]+"\)/g, "({})"),
+    imports
+  ).default;
+  const tabs = Array.from(readSource("../src/views/SettingsView.vue")
+    .matchAll(/<v-tab value="([^"]+)"/g), match => match[1]);
+  const createSettingsRouter = () => createRouter({ history: createMemoryHistory(), routes });
+  const setup = router => loadSettings({}, {}, {
+    useRoute: () => vue.reactive({
+      get meta() { return router.currentRoute.value.meta; },
+    }),
+    useRouter: () => router,
+  });
+  for (const tab of tabs) {
+    const router = createSettingsRouter();
+    await router.push(`/settings/${tab}`);
+    const state = setup(router);
+    assert.equal(state.activeTab.value, tab);
+    assert.equal(router.currentRoute.value.matched[0].path, "/");
+  }
+
+  const router = createSettingsRouter();
+  await router.push({ name: "settings" });
+  const state = setup(router);
+  assert.equal(router.currentRoute.value.path, "/settings/home-network");
+  assert.equal(state.activeTab.value, "home-network");
+  const selectTab = async tab => {
+    const navigated = new Promise(resolve => {
+      const remove = router.afterEach(() => { remove(); resolve(); });
+    });
+    state.activeTab.value = tab;
+    await navigated;
+    assert.equal(router.currentRoute.value.path, `/settings/${tab}`);
+    assert.equal(state.activeTab.value, tab);
+  };
+  await selectTab("dhcp-logs");
+  await selectTab("detections");
+  const navigateHistory = async direction => {
+    const navigated = new Promise(resolve => {
+      const remove = router.afterEach(() => { remove(); resolve(); });
+    });
+    router[direction]();
+    await navigated;
+  };
+  await navigateHistory("back");
+  assert.equal(state.activeTab.value, "dhcp-logs");
+  await navigateHistory("forward");
+  assert.equal(state.activeTab.value, "detections");
+});
+
+test("inbound checkboxes follow outbound and normalize absent, numeric, and string settings", async () => {
+  let value;
+  const state = loadSettings({
+    async getConfigurations() {
+      return { data: value === undefined ? [] : [{ key: "NewInboundDetection", value }] };
+    },
+  });
+  for (const input of [undefined, 0, "0", 1, "1", 2, "2", 3, "3"]) {
+    value = input;
+    await state.fetchConfigurations();
+    const settings = state.groupedConfigurations.value.Detections;
+    const index = settings.findIndex(item => item.key === "NewInboundDetection");
+    assert.equal(settings[index - 1].key, "NewOutboundDetection");
+    const setting = settings[index];
+    assert.deepEqual([setting.alert, setting.notify, setting.reNotify],
+      [Number(input ?? 0) >= 1, Number(input ?? 0) >= 2, Number(input ?? 0) >= 3]);
+  }
+});
+
+test("inbound saves numeric checkbox levels and confirms persistence before success", async () => {
+  const requests = [];
+  const successes = [];
+  const errors = [];
+  let persisted;
+  let omit = false;
+  const service = {
+    async updateConfiguration(payload) {
+      requests.push(["POST", payload]);
+      persisted = String(payload.value);
+    },
+    async getConfigurations() {
+      requests.push(["GET"]);
+      return { data: omit ? [] : [{ key: "NewInboundDetection", value: persisted }] };
+    },
+  };
+  const state = loadSettings(service, {
+    showSuccess: message => successes.push(message),
+    showError: message => errors.push(message),
+  });
+  for (let level = 0; level <= 3; level++) {
+    const setting = state.groupedConfigurations.value.Detections
+      .find(item => item.key === "NewInboundDetection");
+    Object.assign(setting, { alert: level >= 1, notify: level >= 2, reNotify: level >= 3 });
+    await state.updateDetectionValue(setting);
+    assert.equal(requests.at(-2)[0], "POST");
+    assert.equal(requests.at(-2)[1].value, level);
+    assert.equal(requests.at(-1)[0], "GET");
+    assert.equal(successes.length, level + 1);
+    const refreshed = loadSettings(service);
+    await refreshed.fetchConfigurations();
+    assert.equal(refreshed.groupedConfigurations.value.Detections
+      .find(item => item.key === "NewInboundDetection").reNotify, level === 3);
+  }
+  omit = true;
+  await state.updateDetectionValue({ key: "NewInboundDetection", alert: true, notify: true });
+  assert.equal(successes.length, 4);
+  assert.equal(errors.length, 1);
+  assert.equal(state.updatingConfigs.value.NewInboundDetection, false);
+});
+
+test("inbound allowlist actions preserve direction and exact rules omit ephemeral source ports", async () => {
+  const requests = [];
+  const errors = [];
+  const events = [];
+  const { descriptor } = parse(readSource("../src/components/dashboard/RecentAlerts.vue"));
+  const script = compileScript(descriptor, { id: "inbound-ignorelist-test" });
+  const component = loadModule(script.content, {
+    vue,
+    "@/services/alerts": { async addToWhitelist(payload) { requests.push(payload); } },
+    "@/utils/date": {},
+    "@/utils/protocol": {},
+    "@/stores/notification": { useNotificationStore: () => ({
+      showSuccess() {}, showError: message => errors.push(message),
+    }) },
+  }).default;
+  const state = component.setup({ alerts: [] }, {
+    expose() {}, emit: (...args) => events.push(args),
+  });
+  const inbound = {
+    ...alerts[0],
+    category: "New inbound connection detected",
+    ip_address: "10.0.20.13",
+    flow: '["10.3.20.13","10.0.20.13",60000,5555,17]',
+  };
+  await state.whitelistExactFlow(inbound);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])), {
+    ignorelist_id: "AllowExactFlow",
+    src_ip: "10.3.20.13", dst_ip: "10.0.20.13", dst_port: 5555, protocol: 17,
+  });
+  await state.whitelistExactFlow({
+    ...inbound, flow: '["10.3.20.13","10.0.20.13",61000,5555,17]',
+  });
+  assert.deepEqual(requests[1], requests[0]);
+  await state.whitelistSourceToPort(inbound);
+  assert.equal(requests[2].src_ip, "10.3.20.13");
+  assert.equal(requests[2].dst_ip, "*");
+  await state.whitelistSourceToDestination(inbound);
+  assert.equal(requests[3].src_ip, "10.3.20.13");
+  assert.equal(requests[3].dst_ip, "10.0.20.13");
+  assert.equal(requests[3].dst_port, "*");
+
+  const eventCount = events.length;
+  for (const action of ["whitelistExactFlow", "whitelistSourceToPort",
+    "whitelistSourceToDestination", "whitelistAsLocalServerExposed"]) {
+    await state[action]({ ...inbound, flow: '["10.3.20.13","10.0.20.13",60000,5555]' });
+  }
+  assert.equal(requests.length, 4);
+  assert.equal(errors.length, 4);
+  assert.equal(events.length, eventCount);
+  assert.equal(state.actionInProgress.value, false);
+
+  await state.whitelistExactFlow(alerts[0]);
+  assert.equal(requests[4].ignorelist_id, `IgnoreList_${alerts[0].id}_Flow`);
+  assert.equal(requests[4].src_ip, alerts[0].ip_address);
 });

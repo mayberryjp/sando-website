@@ -19,8 +19,9 @@
 
     <v-data-table-server
       v-model:items-per-page="itemsPerPage"
+      v-model:sort-by="sortBy"
       :headers="headers"
-      :items="data"
+      :items="sortedData"
       :items-length="totalItems || 0"
       :loading="loading"
       :no-data-text="'No flows found'"
@@ -90,7 +91,7 @@ import { getProtocolName } from "@/utils/protocol";
 import { formatDate } from "@/utils/date";
 import { formatBytes } from "@/utils/filesize";
 
-defineProps<{
+const props = defineProps<{
   data: ExploreFlow[];
   loading: boolean;
   totalItems?: number;
@@ -103,19 +104,46 @@ const emit = defineEmits<{
 }>();
 
 const itemsPerPage = ref(100);
+const sortBy = ref<{ key: string; order?: boolean | "asc" | "desc" }[]>([]);
 
 const headers = computed(() => [
-  { title: "Source IP", key: "src_ip", sortable: false },
-  { title: "Source Details", key: "src_dns", sortable: false },
-  { title: "Destination IP", key: "dst_ip", sortable: false },
-  { title: "Destination Details", key: "dst_dns", sortable: false },
-  { title: "Dest Port", key: "dst_port", sortable: false },
-  { title: "Protocol", key: "protocol", sortable: false },
-  { title: "Last Seen", key: "max_last_seen", sortable: false },
-  { title: "Packets", key: "sum_packets", sortable: false },
-  { title: "Bytes", key: "sum_bytes", sortable: false },
-  { title: "Times Seen", key: "sum_times_seen", sortable: false },
-]);
+  { title: "Source IP", key: "src_ip", sortable: true },
+  { title: "Source Details", key: "src_dns", sortable: true },
+  { title: "Destination IP", key: "dst_ip", sortable: true },
+  { title: "Destination Details", key: "dst_dns", sortable: true },
+  { title: "Dest Port", key: "dst_port", sortable: true },
+  { title: "Protocol", key: "protocol", sortable: true },
+  { title: "Last Seen", key: "max_last_seen", sortable: true },
+  { title: "Packets", key: "sum_packets", sortable: true },
+  { title: "Bytes", key: "sum_bytes", sortable: true },
+  { title: "Times Seen", key: "sum_times_seen", sortable: true },
+] satisfies { title: string; key: keyof ExploreFlow; sortable: boolean }[]);
+
+const getSortValue = (item: ExploreFlow, key: keyof ExploreFlow) => {
+  if (key === "src_dns") return getSourceDetails(item);
+  if (key === "dst_dns") return getDestinationDetails(item);
+  if (key === "protocol") return getProtocolName(item.protocol);
+  return item[key];
+};
+
+const sortedData = computed(() => {
+  const sort = sortBy.value[0];
+  const header = headers.value.find(header => header.key === sort?.key);
+  if (!sort || !header) return props.data;
+
+  const direction = sort.order === "desc" ? -1 : 1;
+  return [...props.data].sort((a, b) => {
+    const left = getSortValue(a, header.key);
+    const right = getSortValue(b, header.key);
+    const comparison = typeof left === "number" && typeof right === "number"
+      ? left - right
+      : String(left ?? "").localeCompare(String(right ?? ""), undefined, {
+          numeric: true,
+          sensitivity: "base",
+        });
+    return comparison * direction;
+  });
+});
 
 const currentPage = ref(1);
 

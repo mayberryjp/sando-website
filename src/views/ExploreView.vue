@@ -37,6 +37,7 @@
       >
         <span>
           <strong>Search tips:</strong> You can search by IP, port, Geolocation, ISP, Allowlist name, DNS name, and partial timestamp in YYYY-MM-DD HH:MM:SS format. Only single word simple text searches are supported. Example: <code>8.8.8.8</code>, <code>China</code>, <code>Amazon</code>, <code>example.com</code>, <code>2025-06-05 21:49:52</code>. The most specific host detail available is provided (e.g: domain name or ISP or country).
+          <strong>Sorting only applies to the current page.</strong> Click a column header to sort.
         </span>
       </v-alert>
     </v-sheet>

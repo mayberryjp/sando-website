@@ -82,6 +82,14 @@ and `id` tie-breaker. Time filters apply to the full loaded list using
 `first_seen`; only the table paginates, at 50 rows per page by default.
 There is no 50- or 100-detection dataset cap, so later pages remain accessible.
 
+## Flow Explorer sorting
+
+Click any Network Flows column header to toggle ascending, descending, or
+unsorted order. Sorting applies only to the current page of loaded flows,
+including search results, not all matching flows across pages. The selected
+sort is reapplied when changing pages or refreshing. Details and protocols
+sort by their displayed text; ports, packets, bytes, and times seen sort numerically.
+
 ## Settings navigation
 
 Each settings tab has its own URL, such as `/settings/detections` or

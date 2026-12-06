@@ -113,6 +113,18 @@ the ephemeral source port. The backend constructs the rule ID. Inbound
 allowlisting without the required flow data reports an error instead of
 guessing the protocol. Existing alert presentation is unchanged.
 
+### Management networks
+
+In **Settings > Detection Fine Tuning**, **Management Networks** follows Approved
+DHCP Servers List. Enter comma-separated CIDRs, such as
+`10.3.20.13/32, 10.4.20.0/24`. Saving posts `ManagementNetworks` as an array to
+`POST /api/configurations`; leaving the field blank sends `[]` to clear exclusions.
+Invalid networks are rejected by the backend with `400` and show an error notification.
+Changes apply on the next processor run.
+
+Only matching **sources** are excluded from `NewInboundDetection`. Destination
+matches, outbound alerts, and other detections remain unaffected.
+
 ### Port validation
 
 Allow-list actions preserve recorded port `0`, including ICMP and ICMPv6 flows.

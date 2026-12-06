@@ -551,6 +551,13 @@ const configurationDefinitions: ConfigurationDefinition[] = [
   },
   {
     category: "Detection Fine Tuning",
+    displayName: "Management Networks",
+    type: "Text/String",
+    key: "ManagementNetworks",
+    details: "Comma-separated CIDRs (e.g. 10.3.20.13/32, 10.4.20.0/24). Excludes matching sources from new inbound detections only. Leave blank to clear; applies on the next processor run.",
+  },
+  {
+    category: "Detection Fine Tuning",
     displayName: "Max Mind API Key",
     type: "Text/String",
     key: "MaxMindAPIKey",
@@ -1107,7 +1114,9 @@ const groupedConfigurations = computed(() => {
       : configurations.value[def.key];
     const setting: ConfigurationSetting = {
       ...def,
-      value: def.type === "INT" ? undefined : configValue,
+      value: def.key === "ManagementNetworks"
+        ? Array.isArray(configValue) ? configValue.join(", ") : configValue ?? ""
+        : def.type === "INT" ? undefined : configValue,
       // For detection INT settings, break down the value into checkbox states
       alert: def.type === "INT" ? configValue >= 1 : false,
       notify: def.type === "INT" ? configValue >= 2 : false,
@@ -1158,7 +1167,9 @@ const updateConfigurationValue = async (setting: ConfigurationSetting) => {
 
     const configUpdate = {
       key: setting.key,
-      value: setting.value,
+      value: setting.key === "ManagementNetworks"
+        ? String(setting.value ?? "").split(",").map(network => network.trim()).filter(Boolean)
+        : setting.value,
     };
 
     await updateConfiguration(configUpdate);
@@ -1169,7 +1180,7 @@ const updateConfigurationValue = async (setting: ConfigurationSetting) => {
         throw new Error("Inbound detection configuration was not persisted.");
       }
     } else {
-      configurations.value[setting.key] = setting.value;
+      configurations.value[setting.key] = configUpdate.value;
     }
     showNotification("Configuration updated successfully", "success");
   } catch (error) {

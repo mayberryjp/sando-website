@@ -245,6 +245,69 @@ test("inbound saves numeric checkbox levels and confirms persistence before succ
   assert.equal(state.updatingConfigs.value.NewInboundDetection, false);
 });
 
+test("management networks load, save as arrays, and clear without changing other text settings", async () => {
+  let persisted;
+  const requests = [];
+  const service = {
+    async getConfigurations() {
+      return { data: persisted === undefined ? [] : [{ key: "ManagementNetworks", value: persisted }] };
+    },
+    async updateConfiguration(payload) {
+      requests.push(payload);
+      if (payload.key === "ManagementNetworks") persisted = payload.value;
+    },
+  };
+  const state = loadSettings(service);
+  const getSetting = () => state.groupedConfigurations.value["Detection Fine Tuning"]
+    .find(item => item.key === "ManagementNetworks");
+  await state.fetchConfigurations();
+  assert.equal(getSetting().value, "");
+  for (const [input, expected] of [
+    [" 10.3.20.13/32 , 10.4.20.0/24 ", ["10.3.20.13/32", "10.4.20.0/24"]],
+    ["   ", []],
+  ]) {
+    const setting = getSetting();
+    setting.value = input;
+    await state.updateConfigurationValue(setting);
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1))), {
+      key: "ManagementNetworks", value: expected,
+    });
+    const refreshed = loadSettings(service);
+    await refreshed.fetchConfigurations();
+    assert.equal(refreshed.groupedConfigurations.value["Detection Fine Tuning"]
+      .find(item => item.key === "ManagementNetworks").value, expected.join(", "));
+  }
+  await state.updateConfigurationValue({
+    key: "ApprovedDhcpServersList", value: "10.3.20.13,10.4.20.1",
+  });
+  assert.equal(requests.at(-1).value, "10.3.20.13,10.4.20.1");
+});
+
+test("rejected management networks show an error without reporting success or replacing saved values", async () => {
+  const successes = [];
+  const errors = [];
+  const state = loadSettings({
+    async getConfigurations() {
+      return { data: [{ key: "ManagementNetworks", value: ["10.4.20.0/24"] }] };
+    },
+    async updateConfiguration() {
+      throw Object.assign(new Error("Invalid networks"), { response: { status: 400 } });
+    },
+  }, {
+    showSuccess: message => successes.push(message),
+    showError: message => errors.push(message),
+  });
+  await state.fetchConfigurations();
+  const setting = state.groupedConfigurations.value["Detection Fine Tuning"]
+    .find(item => item.key === "ManagementNetworks");
+  setting.value = "10.4.20.0/99";
+  await state.updateConfigurationValue(setting);
+  assert.equal(successes.length, 0);
+  assert.equal(errors.length, 1);
+  assert.equal(state.updatingConfigs.value.ManagementNetworks, false);
+  assert.deepEqual(Array.from(state.configurations.value.ManagementNetworks), ["10.4.20.0/24"]);
+});
+
 test("inbound allowlist actions preserve direction and exact rules omit ephemeral source ports", async () => {
   const requests = [];
   const errors = [];

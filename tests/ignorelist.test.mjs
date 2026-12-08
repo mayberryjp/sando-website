@@ -148,7 +148,7 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     const keys = () => Array.from(state.headers.value, header => header.key);
     assert.ok(!keys().includes("id"));
     assert.ok(keys().includes("first_seen"));
-    assert.ok(keys().includes("times_seen"));
+    assert.ok(!keys().includes("times_seen"));
     assert.ok(keys().includes("packets"));
     assert.ok(keys().includes("bytes"));
     assert.ok(!keys().includes("added"));
@@ -431,8 +431,10 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
     { id: "observed-with-zero-counters", times_seen: 0, packets: 0, bytes: 0,
       first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
   ]);
-  assert.ok(html.includes("2026-11-25 23:59:59"));
-  assert.ok(html.includes("2026-12-01 00:00:01"));
+  assert.ok(html.includes('class="date-column">2026-11-25 23:59</span>'));
+  assert.ok(html.includes('class="date-column">2026-12-01 00:00</span>'));
+  assert.ok(!html.includes("2026-11-25 23:59:59"));
+  assert.ok(!html.includes("2026-12-01 00:00:01"));
   assert.equal(html.match(/Not observed/g)?.length, 2);
   assert.ok(!html.includes("Server local time"));
   assert.ok(!html.includes("Allow List ID"));
@@ -442,11 +444,12 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   assert.ok(html.includes("Workstation (10.0.20.4)"));
   assert.ok(html.includes("NAS (10.0.20.10)"));
   assert.ok(html.includes('class="text-white">0</span>'));
-  const counterCells = (count, packets, bytes) =>
-    [count, packets, bytes].map(value => `<td><span class="text-white">${value}</span></td>`).join("");
-  assert.equal(html.split(counterCells(2, 10, 1000)).length - 1, 2);
-  assert.equal(html.split(counterCells(0, 0, 0)).length - 1, 2);
-  for (const label of ["Flows", "Packets", "Bytes"]) {
+  const counterCells = (packets, bytes) =>
+    [packets, bytes].map(value => `<td><span class="text-white">${value}</span></td>`).join("");
+  assert.equal(html.split(counterCells(10, 1000)).length - 1, 2);
+  assert.equal(html.split(counterCells(0, 0)).length - 1, 2);
+  assert.ok(!html.includes("<th>Flows</th>"));
+  for (const label of ["Packets", "Bytes"]) {
     assert.ok(html.includes(`<th>${label}</th>`));
   }
   const cleanup = await render(staleEntries.map(item => ({
@@ -459,6 +462,8 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   assert.ok(!cleanup.includes("example-old-rule"));
   assert.ok(!cleanup.includes("Server local time"));
   assert.ok(cleanup.includes("<th>Last Seen</th>"));
+  assert.ok(cleanup.includes('class="date-column">2026-10-20 12:00</span>'));
+  assert.ok(!cleanup.includes("2026-10-20 12:00:00"));
   assert.ok(cleanup.includes('class="text-white">8.8.8.8</span>'));
   assert.ok(cleanup.includes('class="text-white">*</span>'));
   assert.ok(!cleanup.includes("Disabled"));
@@ -470,9 +475,9 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   for (const label of ["Flows", "Packets", "Bytes"]) {
     assert.ok(!cleanup.includes(`<th>${label}</th>`));
   }
-  assert.ok(!cleanup.includes(counterCells(12, 240, 153600)));
-  assert.ok(!cleanup.includes(counterCells(0, 0, 0)));
-  assert.ok(!cleanup.includes(counterCells(13, 250, 154600)));
+  assert.ok(!cleanup.includes(counterCells(240, 153600)));
+  assert.ok(!cleanup.includes(counterCells(0, 0)));
+  assert.ok(!cleanup.includes(counterCells(250, 154600)));
 
   const directionItems = [
     { ...staleEntries[0], id: "source", src_ip: "10.0.20.4", dst_ip: "10.0.20.10" },

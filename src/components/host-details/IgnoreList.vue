@@ -63,17 +63,12 @@
 
       <!-- First Seen Column -->
       <template v-slot:item.first_seen="{ item }">
-        <span class="date-column">{{ item.first_seen ?? "Not observed" }}</span>
+        <span class="date-column">{{ item.first_seen?.slice(0, 16) ?? "Not observed" }}</span>
       </template>
       
       <!-- Last Seen Column -->
       <template v-slot:item.last_seen="{ item }">
-        <span class="date-column">{{ item.last_seen ?? "Not observed" }}</span>
-      </template>
-
-      <!-- Times Seen Column -->
-      <template v-slot:item.times_seen="{ item }">
-        <span class="text-white">{{ item.times_seen }}</span>
+        <span class="date-column">{{ item.last_seen?.slice(0, 16) ?? "Not observed" }}</span>
       </template>
 
       <template v-slot:item.packets="{ item }">
@@ -167,7 +162,6 @@ const headers = computed(() => [
   { title: "Last Seen", key: "last_seen", sortable: true },
   ...(!props.showCleanupColumns
     ? [
-        { title: "Flows", key: "times_seen", sortable: true },
         { title: "Packets", key: "packets", sortable: true },
         { title: "Bytes", key: "bytes", sortable: true },
       ]
@@ -220,8 +214,13 @@ const deleteIgnoreListItem = async (item: IgnoreListTableItem) => {
   font-weight: 500;
 }
 
-/* Desktop (>= md): keep dates on one line; below md cards wrap (app-table). */
+/* Desktop (>= md): scroll rather than wrap; below md cards wrap (app-table). */
 @media (min-width: 960px) {
+  :deep(.v-table__wrapper th),
+  :deep(.v-table__wrapper td) {
+    white-space: nowrap;
+  }
+
   .date-column {
     white-space: nowrap;
     display: inline-block;

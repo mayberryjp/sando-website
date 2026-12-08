@@ -156,17 +156,17 @@ not compare timestamps with the browser clock.
 Columns show source, destination, port, protocol, last seen,
 and cleanup reason. In both host allow lists and cleanup, source and destination show **local_description (IP address)**
 when the host has a description; otherwise the IP address or wildcard is shown.
-Both tables omit the Allow List ID column. Cleanup also omits **Flows**, **Packets**, and **Bytes**.
+Both tables omit the Allow List ID and **Flows** columns. Cleanup also omits **Packets** and **Bytes**.
 On host pages, a **SELF** chip marks the source or destination matching
 the host being viewed. Wildcards are not marked.
-Host allow lists still show `times_seen` as **Flows**, plus
-**Packets** and raw **Bytes** totals, including zero. These persistent counters
+Host allow lists still show **Packets** and raw **Bytes** totals, including zero. These persistent counters
 and timestamps come directly from each rule, not retained flow history or
 host-local traffic. They cover the entire rule since tracking began; overlapping
 rules each retain their full totals, so they are not summed as unique traffic.
 Null activity shows
-**Not observed**. **First Seen** and **Last Seen** retain the supplied server-local
-wall-clock value; no timezone conversion is applied.
+**Not observed**. **First Seen** and **Last Seen** display the supplied server-local
+wall-clock value to the minute, without seconds or timezone conversion.
+Desktop table cells stay on one line, with horizontal scrolling when needed.
 Delete individual entries using `DELETE /api/ignorelist/{ignorelist_id}`.
 Refresh reloads the list; failures display a notification and allow retry.
 **Delete all eligible rules** requires confirmation and calls

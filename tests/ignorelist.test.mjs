@@ -121,8 +121,10 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     const events = [];
     const errors = [];
     let fail = false;
+    const hosts = vue.reactive({ localhosts: [] });
     const component = loadComponent("../src/components/host-details/IgnoreList.vue", {
       vue,
+      "@/stores/hosts": { useHostsStore: () => hosts },
       "@/services/hosts": { async deleteIgnoreListItem(id) {
         requests.push(id);
         if (fail) throw new Error("Unavailable");
@@ -144,18 +146,33 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
       emit: (...args) => events.push(args),
     });
     const keys = () => Array.from(state.headers.value, header => header.key);
+    assert.ok(!keys().includes("id"));
     assert.ok(keys().includes("first_seen"));
     assert.ok(keys().includes("times_seen"));
     assert.ok(keys().includes("packets"));
     assert.ok(keys().includes("bytes"));
     assert.ok(!keys().includes("added"));
     props.showCleanupColumns = true;
+    assert.ok(!keys().includes("id"));
     assert.ok(!keys().includes("added"));
     assert.ok(keys().includes("reason"));
     assert.ok(!keys().includes("enabled"));
-    assert.ok(keys().includes("times_seen"));
-    assert.ok(keys().includes("packets"));
-    assert.ok(keys().includes("bytes"));
+    assert.ok(!keys().includes("times_seen"));
+    assert.ok(!keys().includes("packets"));
+    assert.ok(!keys().includes("bytes"));
+    assert.equal(state.endpointLabel("10.0.20.4"), "10.0.20.4");
+    hosts.localhosts = [
+      { ip_address: "10.0.20.4", local_description: " Workstation " },
+      { ip_address: "10.0.20.10", local_description: "NAS" },
+      { ip_address: "10.0.20.0", local_description: "   " },
+    ];
+    assert.equal(state.endpointLabel("10.0.20.4"), "Workstation (10.0.20.4)");
+    assert.equal(state.endpointLabel("10.0.20.10"), "NAS (10.0.20.10)");
+    assert.equal(state.endpointLabel("10.0.20.0"), "10.0.20.0");
+    assert.equal(state.endpointLabel("8.8.8.8"), "8.8.8.8");
+    assert.equal(state.endpointLabel("*"), "*");
+    hosts.localhosts[0].local_description = "Desktop";
+    assert.equal(state.endpointLabel("10.0.20.4"), "Desktop (10.0.20.4)");
 
     const item = { ...staleEntries[2], id: staleEntries[2].ignorelist_id };
     props.loading = true;
@@ -372,15 +389,19 @@ test("bulk cleanup requires confirmation, reports actual zero, and refreshes pre
   assert.ok(errors.some(message => /Cleanup succeeded.*policy failed/.test(message)));
 });
 
-test("host and cleanup tables render raw rule counters, null activity, and server wall clocks", async () => {
+test("tables render endpoint labels and clocks, with rule counters only on host tables", async () => {
   const component = loadComponent("../src/components/host-details/IgnoreList.vue", {
     vue,
+    "@/stores/hosts": { useHostsStore: () => ({ localhosts: [
+      { ip_address: "10.0.20.4", local_description: "Workstation" },
+      { ip_address: "10.0.20.10", local_description: "NAS" },
+    ] }) },
     "@/services/hosts": { deleteIgnoreListItem() {} },
     "@/utils/protocol": { getProtocolName: value => value },
     "@/stores/notification": { useNotificationStore: () => ({}) },
   }, true);
-  const render = async (items, showCleanupColumns = false) => {
-    const app = vue.createSSRApp(component, { ignoreListItems: items, showCleanupColumns });
+  const render = async (items, showCleanupColumns = false, currentHostIp) => {
+    const app = vue.createSSRApp(component, { ignoreListItems: items, showCleanupColumns, currentHostIp });
     app.component("v-data-table", {
       props: ["headers", "items", "itemValue"],
       setup(props, { slots }) {
@@ -396,6 +417,7 @@ test("host and cleanup tables render raw rule counters, null activity, and serve
     for (const name of ["v-sheet", "v-card-title", "v-spacer", "v-btn", "v-divider", "v-icon"]) {
       app.component(name, { setup: (_, { slots }) => () => vue.h("div", slots.default?.()) });
     }
+    app.component("v-chip", { setup: (_, { slots }) => () => vue.h("span", slots.default?.()) });
     return renderToString(app);
   };
   const html = await render([
@@ -403,7 +425,8 @@ test("host and cleanup tables render raw rule counters, null activity, and serve
       times_seen: 2, packets: 10, bytes: 1000,
       first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
     { id: "unobserved", times_seen: 0, packets: 0, bytes: 0, first_seen: null, last_seen: null },
-    { id: "overlapping", times_seen: 2, packets: 10, bytes: 1000,
+    { id: "overlapping", src_ip: "10.0.20.4", dst_ip: "10.0.20.10",
+      times_seen: 2, packets: 10, bytes: 1000,
       first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
     { id: "observed-with-zero-counters", times_seen: 0, packets: 0, bytes: 0,
       first_seen: "2026-11-25 23:59:59", last_seen: "2026-12-01 00:00:01" },
@@ -411,7 +434,13 @@ test("host and cleanup tables render raw rule counters, null activity, and serve
   assert.ok(html.includes("2026-11-25 23:59:59"));
   assert.ok(html.includes("2026-12-01 00:00:01"));
   assert.equal(html.match(/Not observed/g)?.length, 2);
-  assert.ok(html.includes("Server local time"));
+  assert.ok(!html.includes("Server local time"));
+  assert.ok(!html.includes("Allow List ID"));
+  assert.ok(!html.includes("observed-with-zero-counters"));
+  assert.ok(html.includes("<th>First Seen</th>"));
+  assert.ok(html.includes("<th>Last Seen</th>"));
+  assert.ok(html.includes("Workstation (10.0.20.4)"));
+  assert.ok(html.includes("NAS (10.0.20.10)"));
   assert.ok(html.includes('class="text-white">0</span>'));
   const counterCells = (count, packets, bytes) =>
     [count, packets, bytes].map(value => `<td><span class="text-white">${value}</span></td>`).join("");
@@ -420,7 +449,18 @@ test("host and cleanup tables render raw rule counters, null activity, and serve
   for (const label of ["Flows", "Packets", "Bytes"]) {
     assert.ok(html.includes(`<th>${label}</th>`));
   }
-  const cleanup = await render(staleEntries.map(item => ({ ...item, id: item.ignorelist_id })), true);
+  const cleanup = await render(staleEntries.map(item => ({
+    ...item,
+    id: item.ignorelist_id,
+  })), true);
+  assert.ok(cleanup.includes("Workstation (10.0.20.4)"));
+  assert.ok(cleanup.includes("NAS (10.0.20.10)"));
+  assert.ok(!cleanup.includes("Allow List ID"));
+  assert.ok(!cleanup.includes("example-old-rule"));
+  assert.ok(!cleanup.includes("Server local time"));
+  assert.ok(cleanup.includes("<th>Last Seen</th>"));
+  assert.ok(cleanup.includes('class="text-white">8.8.8.8</span>'));
+  assert.ok(cleanup.includes('class="text-white">*</span>'));
   assert.ok(!cleanup.includes("Disabled"));
   assert.ok(!cleanup.includes("Added (Server local time)"));
   assert.ok(!cleanup.includes("2026-10-01 08:00:00"));
@@ -428,11 +468,29 @@ test("host and cleanup tables render raw rule counters, null activity, and serve
   assert.ok(cleanup.includes("No observed matches for more than 30 days"));
   assert.ok(!cleanup.includes("No flow history"));
   for (const label of ["Flows", "Packets", "Bytes"]) {
-    assert.ok(cleanup.includes(`<th>${label}</th>`));
+    assert.ok(!cleanup.includes(`<th>${label}</th>`));
   }
-  assert.ok(cleanup.includes(counterCells(12, 240, 153600)));
-  assert.ok(cleanup.includes(counterCells(0, 0, 0)));
-  assert.ok(cleanup.includes(counterCells(13, 250, 154600)));
+  assert.ok(!cleanup.includes(counterCells(12, 240, 153600)));
+  assert.ok(!cleanup.includes(counterCells(0, 0, 0)));
+  assert.ok(!cleanup.includes(counterCells(13, 250, 154600)));
+
+  const directionItems = [
+    { ...staleEntries[0], id: "source", src_ip: "10.0.20.4", dst_ip: "10.0.20.10" },
+    { ...staleEntries[0], id: "destination", src_ip: "10.0.20.10", dst_ip: "10.0.20.4" },
+    { ...staleEntries[0], id: "both", src_ip: "10.0.20.4", dst_ip: "10.0.20.4" },
+    { ...staleEntries[0], id: "wildcard", src_ip: "*", dst_ip: "10.0.20.10" },
+  ];
+  const directionHtml = await render(directionItems, false, "10.0.20.4");
+  const endpointMarkers = Array.from(directionHtml.matchAll(/<tr>(.*?)<\/tr>/g), row =>
+    Array.from(row[1].matchAll(/<td>(.*?)<\/td>/g), cell =>
+      cell[1].includes("SELF")
+    ).slice(0, 2)
+  );
+  assert.deepEqual(endpointMarkers, [[true, false], [false, true], [true, true], [false, false]]);
+  assert.ok(!(await render(directionItems)).includes("SELF"));
+  assert.ok(!(await render(directionItems, true, "10.0.20.4")).includes("SELF"));
+  const otherHostHtml = await render(directionItems, false, "10.0.20.10");
+  assert.match(otherHostHtml, /NAS \(10\.0\.20\.10\)<\/span>.*?SELF/);
 });
 const dates = loadModule("../src/utils/date.ts");
 

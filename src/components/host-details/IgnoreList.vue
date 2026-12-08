@@ -27,19 +27,28 @@
       class="ignore-list-table app-table"
       density="compact"
     >
-      <!-- Allow List ID Column -->
-      <template v-slot:item.id="{ item }">
-        <span class="text-caption truncate-id" :title="item.id">{{ item.id }}</span>
-      </template>
-
       <!-- Source IP Column -->
       <template v-slot:item.src_ip="{ item }">
-        <span class="text-white">{{ item.src_ip }}</span>
+        <span class="text-white">{{ endpointLabel(item.src_ip) }}</span>
+        <v-chip
+          v-if="!showCleanupColumns && currentHostIp && item.src_ip === currentHostIp"
+          size="x-small"
+          color="primary"
+          variant="tonal"
+          class="ms-2"
+        >SELF</v-chip>
       </template>
 
       <!-- Dest IP Column -->
       <template v-slot:item.dst_ip="{ item }">
-        <span class="text-white">{{ item.dst_ip }}</span>
+        <span class="text-white">{{ endpointLabel(item.dst_ip) }}</span>
+        <v-chip
+          v-if="!showCleanupColumns && currentHostIp && item.dst_ip === currentHostIp"
+          size="x-small"
+          color="primary"
+          variant="tonal"
+          class="ms-2"
+        >SELF</v-chip>
       </template>
 
       <!-- Dest Port Column -->
@@ -103,6 +112,7 @@ import type { IgnoreListTableItem, StaleIgnoreListItem } from "@/types/alerts";
 import { deleteIgnoreListItem as apiDeleteIgnoreListItem } from "@/services/hosts";
 import { getProtocolName } from "@/utils/protocol";
 import { useNotificationStore } from "@/stores/notification";
+import { useHostsStore } from "@/stores/hosts";
 
 // Define props for the component
 const props = withDefaults(defineProps<{
@@ -113,6 +123,7 @@ const props = withDefaults(defineProps<{
   itemsPerPage?: number;
   noDataText?: string;
   showCleanupColumns?: boolean;
+  currentHostIp?: string;
 }>(), {
   title: "Allow List",
   loading: false,
@@ -130,6 +141,14 @@ const actionInProgress = ref(false);
 
 // Get notification store
 const notificationStore = useNotificationStore();
+const hostsStore = useHostsStore();
+const descriptions = computed(() => new Map(hostsStore.localhosts.map(host => [
+  host.ip_address, host.local_description?.trim(),
+])));
+const endpointLabel = (ip: string) => {
+  const description = descriptions.value.get(ip);
+  return description ? `${description} (${ip})` : ip;
+};
 
 // Table headers
 const reasonLabels: Record<StaleIgnoreListItem["reason"], string> = {
@@ -138,18 +157,21 @@ const reasonLabels: Record<StaleIgnoreListItem["reason"], string> = {
 };
 
 const headers = computed(() => [
-  { title: "Allow List ID", key: "id", sortable: true },
   { title: "Source IP", key: "src_ip", sortable: true },
   { title: "Dest IP", key: "dst_ip", sortable: true },
   { title: "Dest Port", key: "dst_port", sortable: true },
   { title: "Protocol", key: "protocol", sortable: true },
   ...(!props.showCleanupColumns
-    ? [{ title: "First Seen (Server local time)", key: "first_seen", sortable: true }]
+    ? [{ title: "First Seen", key: "first_seen", sortable: true }]
     : []),
-  { title: "Last Seen (Server local time)", key: "last_seen", sortable: true },
-  { title: "Flows", key: "times_seen", sortable: true },
-  { title: "Packets", key: "packets", sortable: true },
-  { title: "Bytes", key: "bytes", sortable: true },
+  { title: "Last Seen", key: "last_seen", sortable: true },
+  ...(!props.showCleanupColumns
+    ? [
+        { title: "Flows", key: "times_seen", sortable: true },
+        { title: "Packets", key: "packets", sortable: true },
+        { title: "Bytes", key: "bytes", sortable: true },
+      ]
+    : []),
   ...(props.showCleanupColumns
     ? [
         { title: "Reason", key: "reason", sortable: true },
@@ -198,26 +220,12 @@ const deleteIgnoreListItem = async (item: IgnoreListTableItem) => {
   font-weight: 500;
 }
 
-/* Desktop (>= md): keep dates/id on one line; below md cards wrap (app-table). */
+/* Desktop (>= md): keep dates on one line; below md cards wrap (app-table). */
 @media (min-width: 960px) {
   .date-column {
     white-space: nowrap;
     display: inline-block;
     min-width: 90px;
-  }
-
-  :deep(.v-table th:nth-child(6)),
-  :deep(.v-table th:nth-child(7)) {
-    min-width: 100px;
-    white-space: nowrap;
-  }
-
-  .truncate-id {
-    max-width: 120px; /* ~20 characters */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: inline-block;
   }
 }
 </style>

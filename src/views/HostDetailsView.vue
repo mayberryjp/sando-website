@@ -235,6 +235,7 @@
           <IgnoreList
             v-else
             :ignore-list-items="ignoreListItems"
+            :current-host-ip="ip_address"
             :title="`Host Allow List ${
               ignoreListItems.length
                 ? `(${ignoreListItems.length} Entries)`

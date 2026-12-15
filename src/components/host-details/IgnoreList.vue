@@ -71,16 +71,20 @@
         <span class="date-column">{{ item.last_seen?.slice(0, 16) ?? "Not observed" }}</span>
       </template>
 
+      <template v-slot:item.added="{ item }">
+        <span class="date-column">{{ formatDate(item.added).slice(0, 10) }}</span>
+      </template>
+
+      <template v-slot:item.age="{ item }">
+        <span class="date-column">{{ formatDaysAgo(item.added) }}</span>
+      </template>
+
       <template v-slot:item.packets="{ item }">
         <span class="text-white">{{ item.packets }}</span>
       </template>
 
       <template v-slot:item.bytes="{ item }">
         <span class="text-white">{{ item.bytes }}</span>
-      </template>
-
-      <template v-slot:item.reason="{ item }">
-        <span class="text-white">{{ item.reason ? reasonLabels[item.reason] : "-" }}</span>
       </template>
 
       <!-- Delete Column -->
@@ -103,8 +107,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { IgnoreListTableItem, StaleIgnoreListItem } from "@/types/alerts";
+import type { IgnoreListTableItem } from "@/types/alerts";
 import { deleteIgnoreListItem as apiDeleteIgnoreListItem } from "@/services/hosts";
+import { formatDate, formatDaysAgo } from "@/utils/date";
 import { getProtocolName } from "@/utils/protocol";
 import { useNotificationStore } from "@/stores/notification";
 import { useHostsStore } from "@/stores/hosts";
@@ -146,11 +151,6 @@ const endpointLabel = (ip: string) => {
 };
 
 // Table headers
-const reasonLabels: Record<StaleIgnoreListItem["reason"], string> = {
-  inactive: "No observed matches for more than 30 days",
-  unknown_last_seen: "No recorded activity",
-};
-
 const headers = computed(() => [
   { title: "Source IP", key: "src_ip", sortable: true },
   { title: "Dest IP", key: "dst_ip", sortable: true },
@@ -158,17 +158,21 @@ const headers = computed(() => [
   { title: "Protocol", key: "protocol", sortable: true },
   ...(!props.showCleanupColumns
     ? [{ title: "First Seen", key: "first_seen", sortable: true }]
-    : []),
+    : [
+        { title: "Created", key: "added", sortable: true },
+        {
+          title: "Age",
+          key: "age",
+          value: "added",
+          sortable: true,
+          sort: (a: string | null, b: string | null) => (b ?? "").localeCompare(a ?? ""),
+        },
+      ]),
   { title: "Last Seen", key: "last_seen", sortable: true },
   ...(!props.showCleanupColumns
     ? [
         { title: "Packets", key: "packets", sortable: true },
         { title: "Bytes", key: "bytes", sortable: true },
-      ]
-    : []),
-  ...(props.showCleanupColumns
-    ? [
-        { title: "Reason", key: "reason", sortable: true },
       ]
     : []),
   {

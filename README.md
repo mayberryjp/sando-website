@@ -152,11 +152,14 @@ There is currently no manual allow-list rule form in this frontend.
 Open **Settings > ALLOWLIST CLEANUP** at `/settings/allowlist-cleanup`.
 The page reuses the Host Allow List table styling and loads all entries from
 `GET /api/ignorelist/stale`. The backend decides eligibility; the frontend does
-not compare timestamps with the browser clock.
-Columns show source, destination, port, protocol, last seen,
-and cleanup reason. In both host allow lists and cleanup, source and destination show **local_description (IP address)**
+not use the browser clock to determine eligibility.
+Columns show source, destination, port, protocol, **Created**, **Age**, and last seen.
+**Created** shows the rule's `added` date as `yyyy-mm-dd`, without timezone conversion.
+**Age** shows calendar days since creation relative to the browser's current date,
+such as `36d ago`. Missing creation dates show `-` in both columns.
+In both host allow lists and cleanup, source and destination show **local_description (IP address)**
 when the host has a description; otherwise the IP address or wildcard is shown.
-Both tables omit the Allow List ID and **Flows** columns. Cleanup also omits **Packets** and **Bytes**.
+Both tables omit the Allow List ID and **Flows** columns. Cleanup also omits **Reason**, **Packets**, and **Bytes**.
 On host pages, a **SELF** chip marks the source or destination matching
 the host being viewed. Wildcards are not marked.
 Host allow lists still show **Packets** and raw **Bytes** totals, including zero. These persistent counters

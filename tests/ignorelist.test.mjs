@@ -129,11 +129,7 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
         requests.push(id);
         if (fail) throw new Error("Unavailable");
       } },
-      "@/utils/date": {
-        formatMixedTimestamp: value => value,
-        formatDate: value => value ?? "-",
-        formatDateWithDaysAgo: value => value ?? "-",
-      },
+      "@/utils/date": loadModule("../src/utils/date.ts"),
       "@/utils/protocol": { getProtocolName: value => value },
       "@/stores/notification": { useNotificationStore: () => ({
         showSuccess() {},
@@ -152,10 +148,12 @@ const loadModule = (path, imports = {}, source = readFileSync(new URL(path, impo
     assert.ok(keys().includes("packets"));
     assert.ok(keys().includes("bytes"));
     assert.ok(!keys().includes("added"));
+    assert.ok(!keys().includes("age"));
     props.showCleanupColumns = true;
     assert.ok(!keys().includes("id"));
-    assert.ok(!keys().includes("added"));
-    assert.ok(keys().includes("reason"));
+    assert.ok(keys().includes("added"));
+    assert.ok(keys().includes("age"));
+    assert.ok(!keys().includes("reason"));
     assert.ok(!keys().includes("enabled"));
     assert.ok(!keys().includes("times_seen"));
     assert.ok(!keys().includes("packets"));
@@ -390,6 +388,7 @@ test("bulk cleanup requires confirmation, reports actual zero, and refreshes pre
 });
 
 test("tables render endpoint labels and clocks, with rule counters only on host tables", async () => {
+  const dates = loadModule("../src/utils/date.ts");
   const component = loadComponent("../src/components/host-details/IgnoreList.vue", {
     vue,
     "@/stores/hosts": { useHostsStore: () => ({ localhosts: [
@@ -397,6 +396,10 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
       { ip_address: "10.0.20.10", local_description: "NAS" },
     ] }) },
     "@/services/hosts": { deleteIgnoreListItem() {} },
+    "@/utils/date": {
+      ...dates,
+      formatDaysAgo: value => dates.formatDaysAgo(value, new Date(2026, 10, 6, 7, 54)),
+    },
     "@/utils/protocol": { getProtocolName: value => value },
     "@/stores/notification": { useNotificationStore: () => ({}) },
   }, true);
@@ -462,6 +465,14 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   assert.ok(!cleanup.includes("example-old-rule"));
   assert.ok(!cleanup.includes("Server local time"));
   assert.ok(cleanup.includes("<th>Last Seen</th>"));
+  assert.ok(cleanup.includes("<th>Created</th>"));
+  assert.ok(cleanup.includes("<th>Age</th>"));
+  assert.ok(!cleanup.includes("<th>Reason</th>"));
+  assert.ok(cleanup.includes('class="date-column">2026-10-01</span>'));
+  assert.ok(cleanup.includes('class="date-column">36d ago</span>'));
+  assert.ok(cleanup.includes(
+    '<td><span class="date-column">-</span></td><td><span class="date-column">-</span></td>'
+  ));
   assert.ok(cleanup.includes('class="date-column">2026-10-20 12:00</span>'));
   assert.ok(!cleanup.includes("2026-10-20 12:00:00"));
   assert.ok(cleanup.includes('class="text-white">8.8.8.8</span>'));
@@ -469,8 +480,8 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   assert.ok(!cleanup.includes("Disabled"));
   assert.ok(!cleanup.includes("Added (Server local time)"));
   assert.ok(!cleanup.includes("2026-10-01 08:00:00"));
-  assert.ok(cleanup.includes("No recorded activity"));
-  assert.ok(cleanup.includes("No observed matches for more than 30 days"));
+  assert.ok(!cleanup.includes("No recorded activity"));
+  assert.ok(!cleanup.includes("No observed matches for more than 30 days"));
   assert.ok(!cleanup.includes("No flow history"));
   for (const label of ["Flows", "Packets", "Bytes"]) {
     assert.ok(!cleanup.includes(`<th>${label}</th>`));
@@ -498,6 +509,16 @@ test("tables render endpoint labels and clocks, with rule counters only on host 
   assert.match(otherHostHtml, /NAS \(10\.0\.20\.10\)<\/span>.*?SELF/);
 });
 const dates = loadModule("../src/utils/date.ts");
+
+test("creation ages show compact calendar-day labels and handle unknown dates", () => {
+  const now = new Date(2026, 10, 30, 7, 54);
+  assert.equal(dates.formatDaysAgo("2026-10-25 23:59:59", now), "36d ago");
+  assert.equal(dates.formatDaysAgo("2026-11-30 00:00:00", now), "0d ago");
+  assert.equal(dates.formatDaysAgo("2026-12-01 00:00:00", now), "in 1d");
+  for (const value of [null, undefined, "", " ", "invalid", "2026-02-30 00:00:00"]) {
+    assert.equal(dates.formatDaysAgo(value, now), "-");
+  }
+});
 
 test("cleanup last-seen dates show calendar-day age without shifting the recorded date", () => {
   const now = new Date(2026, 10, 30, 7, 54);

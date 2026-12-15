@@ -29,23 +29,32 @@ export const formatDate = (dateStr: string | null | undefined): string => {
   return dateStr;
 };
 
-export const formatDateWithDaysAgo = (
+export const formatDaysAgo = (
   dateString: string | null | undefined,
   now = new Date()
 ): string => {
   const date = formatDate(dateString).slice(0, 10);
   if (date === "-") return date;
 
-  const seenDay = Date.parse(`${date}T00:00:00Z`);
-  if (Number.isNaN(seenDay) || new Date(seenDay).toISOString().slice(0, 10) !== date) {
-    console.error("Invalid last-seen date:", dateString);
-    return date;
+  const recordedDay = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(recordedDay) || new Date(recordedDay).toISOString().slice(0, 10) !== date) {
+    console.error("Invalid date:", dateString);
+    return "-";
   }
 
   // Compare calendar dates without timezone or daylight-saving shifts.
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((today - seenDay) / 86_400_000);
-  return `${date} (${days < 0 ? `in ${-days}d` : `${days}d ago`})`;
+  const days = Math.round((today - recordedDay) / 86_400_000);
+  return days < 0 ? `in ${-days}d` : `${days}d ago`;
+};
+
+export const formatDateWithDaysAgo = (
+  dateString: string | null | undefined,
+  now = new Date()
+): string => {
+  const date = formatDate(dateString).slice(0, 10);
+  const age = formatDaysAgo(dateString, now);
+  return age === "-" ? date : `${date} (${age})`;
 };
 
 export const formatRelativeTime = (dateString: string): string => {

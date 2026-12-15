@@ -53,8 +53,8 @@
               <h3>Other Networks</h3>
               <v-divider class="my-4"></v-divider>
               <p class="text-body-2 text-medium-emphasis mb-4">
-                Networks in this list will not trigger reputation list detection,
-                even if their subnets appear on a reputation list.
+                Networks in the Other Networks list are excluded from reputation
+                list detection, even if their subnets appear on a reputation list.
               </p>
               <home-network-section
                 v-if="groupedConfigurations['Other Networks']"

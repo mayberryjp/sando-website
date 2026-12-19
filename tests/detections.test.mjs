@@ -74,7 +74,7 @@ test("retrieves and stores the full ordered array without server-side slicing", 
   assert.deepEqual(hosts.alertsRecent.map(alert => alert.id), alerts.map(alert => alert.id));
 });
 
-test("time filters retain more than 100 detections for the table to paginate", () => {
+test("detection filters default to all-time unacknowledged and combine with time ranges", () => {
   const { descriptor } = parse(
     readSource("../src/components/dashboard/RecentAlerts.vue")
   );
@@ -86,13 +86,24 @@ test("time filters retain more than 100 detections for the table to paginate", (
     "@/utils/protocol": {},
     "@/stores/notification": { useNotificationStore: () => ({}) },
   }).default;
+  const mixedAlerts = vue.reactive([
+    ...alerts.map(alert => ({ ...alert })),
+    { ...alerts[0], id: "ack-recent", acknowledged: true },
+    { ...alerts[152], id: "ack-old", acknowledged: true },
+    { ...alerts[0], id: "invalid-date", first_seen: "invalid" },
+  ]);
   const state = component.setup(
-    { alerts, showTimeFilter: true },
+    { alerts: mixedAlerts, showTimeFilter: true, showAcknowledgementFilter: true },
     { expose() {} }
   );
 
   assert.equal(state.itemsPerPage, 50);
-  assert.equal(state.selectedTimeFilter.value, "48h");
+  assert.equal(state.selectedTimeFilter.value, "all");
+  assert.equal(state.selectedAcknowledgementFilter.value, "unacknowledged");
+  assert.equal(state.filteredAlerts.value.length, 154);
+  assert.equal(state.filteredAlerts.value.at(-1).id, "invalid-date");
+
+  state.selectedTimeFilter.value = "48h";
   assert.equal(state.filteredAlerts.value.length, 151);
   assert.equal(state.filteredAlerts.value[100].id, "detection-101");
   assert.equal(state.filteredAlerts.value[150].id, "detection-151");
@@ -101,14 +112,64 @@ test("time filters retain more than 100 detections for the table to paginate", (
   assert.equal(state.filteredAlerts.value.length, 152);
   state.selectedTimeFilter.value = "14d";
   assert.equal(state.filteredAlerts.value.length, 153);
+  state.selectedAcknowledgementFilter.value = "acknowledged";
+  assert.deepEqual(Array.from(state.filteredAlerts.value, alert => alert.id), ["ack-recent", "ack-old"]);
+  state.selectedTimeFilter.value = "48h";
+  assert.deepEqual(Array.from(state.filteredAlerts.value, alert => alert.id), ["ack-recent"]);
+  state.selectedAcknowledgementFilter.value = "all";
+  assert.equal(state.filteredAlerts.value.length, 152);
   state.selectedTimeFilter.value = "all";
-  assert.equal(state.filteredAlerts.value, alerts);
+  assert.equal(state.filteredAlerts.value.length, 156);
 
   const unfiltered = component.setup(
-    { alerts, showTimeFilter: false },
+    { alerts: mixedAlerts, showTimeFilter: false },
     { expose() {} }
   );
-  assert.equal(unfiltered.filteredAlerts.value, alerts);
+  assert.equal(unfiltered.filteredAlerts.value.length, 156);
+});
+
+test("acknowledging moves a detection between filters only after a successful update", async () => {
+  const { descriptor } = parse(readSource("../src/components/dashboard/RecentAlerts.vue"));
+  const script = compileScript(descriptor, { id: "acknowledgement-filter-test" });
+  let rejectUpdate = false;
+  const requests = [];
+  const errors = [];
+  const component = loadModule(script.content, {
+    vue,
+    "@/services/alerts": {
+      async acknowledgeAlert(id, acknowledged) {
+        requests.push([id, acknowledged]);
+        if (rejectUpdate) throw new Error("Update failed");
+      },
+    },
+    "@/utils/date": {},
+    "@/utils/protocol": {},
+    "@/stores/notification": { useNotificationStore: () => ({
+      showSuccess() {}, showError: message => errors.push(message),
+    }) },
+  }).default;
+  const detection = vue.reactive({ ...alerts[0] });
+  const state = component.setup(
+    { alerts: vue.reactive([detection]), showTimeFilter: true, showAcknowledgementFilter: true },
+    { expose() {}, emit() {} }
+  );
+  await state.acknowledgeAlert(detection);
+  assert.equal(state.filteredAlerts.value.length, 0);
+  state.selectedAcknowledgementFilter.value = "acknowledged";
+  assert.equal(state.filteredAlerts.value.length, 1);
+  rejectUpdate = true;
+  await state.acknowledgeAlert(detection);
+  assert.equal(state.filteredAlerts.value.length, 1);
+  assert.equal(detection.acknowledged, true);
+  assert.equal(errors.length, 1);
+  rejectUpdate = false;
+  await state.acknowledgeAlert(detection);
+  assert.equal(state.filteredAlerts.value.length, 0);
+  state.selectedAcknowledgementFilter.value = "unacknowledged";
+  assert.equal(state.filteredAlerts.value.length, 1);
+  assert.deepEqual(requests, [
+    [detection.id, true], [detection.id, false], [detection.id, false],
+  ]);
 });
 
 const loadSettings = (service, notifications = {}, routing = {}) => {

@@ -40,6 +40,7 @@
           :loading="alertsLoading"
           :show-refresh-button="true"
           :show-time-filter="true"
+          :show-acknowledgement-filter="true"
           @refresh="refreshAlerts"
         />
       </v-col>

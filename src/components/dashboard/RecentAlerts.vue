@@ -20,6 +20,20 @@
           {{ option.label }}
         </v-btn>
       </v-btn-toggle>
+      <v-btn-toggle
+        v-if="showAcknowledgementFilter"
+        v-model="selectedAcknowledgementFilter"
+        class="time-filter-toggle"
+        density="compact"
+        divided
+        mandatory
+        selected-class="time-filter-toggle--selected"
+        aria-label="Filter by acknowledgement status"
+      >
+        <v-btn value="unacknowledged" size="small">Unacknowledged</v-btn>
+        <v-btn value="acknowledged" size="small">Acknowledged</v-btn>
+        <v-btn value="all" size="small">All</v-btn>
+      </v-btn-toggle>
       <v-spacer></v-spacer>
       <v-btn
         v-if="showRefreshButton"
@@ -239,6 +253,7 @@ const props = defineProps<{
   loading?: boolean;
   showRefreshButton?: boolean;
   showTimeFilter?: boolean;
+  showAcknowledgementFilter?: boolean;
   itemsPerPage?: number;
 }>();
 
@@ -255,8 +270,10 @@ const itemsPerPage = props.itemsPerPage || 50;
 const actionInProgress = ref(false);
 const processingItemId = ref<string | null>(null);
 type TimeFilterValue = "48h" | "7d" | "14d" | "all";
+type AcknowledgementFilterValue = "unacknowledged" | "acknowledged" | "all";
 
-const selectedTimeFilter = ref<TimeFilterValue>("48h");
+const selectedTimeFilter = ref<TimeFilterValue>("all");
+const selectedAcknowledgementFilter = ref<AcknowledgementFilterValue>("unacknowledged");
 const timeFilterOptions: { label: string; value: TimeFilterValue }[] = [
   { label: "48 Hours", value: "48h" },
   { label: "7 Days", value: "7d" },
@@ -281,19 +298,21 @@ const parseAlertTimestamp = (value: string): number => {
 };
 
 const filteredAlerts = computed(() => {
-  if (!props.showTimeFilter || selectedTimeFilter.value === "all") {
-    return props.alerts;
-  }
-
-  const cutoff =
-    Date.now() - timeFilterHours[selectedTimeFilter.value] * 60 * 60 * 1000;
+  const timeFilter = selectedTimeFilter.value;
+  const cutoff = props.showTimeFilter && timeFilter !== "all"
+    ? Date.now() - timeFilterHours[timeFilter] * 60 * 60 * 1000
+    : null;
 
   return props.alerts.filter((alert) => {
-    const firstSeenTimestamp = parseAlertTimestamp(alert.first_seen);
+    if (props.showAcknowledgementFilter && selectedAcknowledgementFilter.value !== "all") {
+      const acknowledged = selectedAcknowledgementFilter.value === "acknowledged";
+      if (Boolean(alert.acknowledged) !== acknowledged) return false;
+    }
 
-    return (
-      !Number.isNaN(firstSeenTimestamp) && firstSeenTimestamp >= cutoff
-    );
+    if (cutoff === null) return true;
+
+    const firstSeenTimestamp = parseAlertTimestamp(alert.first_seen);
+    return !Number.isNaN(firstSeenTimestamp) && firstSeenTimestamp >= cutoff;
   });
 });
 

@@ -15,6 +15,7 @@ export interface Localhost {
   lease_clientid: string | null;
   icon: string;
   docker_host?: string | null;
+  upstream_devices?: string[];
   tags: string| null;
   acknowledged: number;
   alerts_enabled: number;
@@ -33,3 +34,10 @@ export interface Localhost {
 }
 
 export type DockerHost = Pick<Localhost, "ip_address" | "local_description">;
+
+export interface UpstreamDevice {
+  ip_address: string | null;
+  mac_address: string | null;
+  local_description: string | null;
+  icon: "FIREWALL" | "NETWORK_SWITCH" | "ROUTER" | "WIFI_ACCESS_POINT";
+}

@@ -118,6 +118,7 @@ import type { Localhost } from "@/types/localhosts";
 import { computed, ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useDisplay } from "vuetify";
+import { getThreatScoreColor } from "@/utils/threatscore";
 
 const router = useRouter();
 const hosts = useHostsStore();
@@ -137,13 +138,6 @@ const isHostSelected = (hostIp: string): boolean => {
 };
 
 // Function to determine color based on threat score
-const getThreatScoreColor = (score: number): string => {
-  if (score === 0) return '#00C853'; // Sharp green for zero alerts
-  if (score >= 1 && score <= 24) return '#FFD600'; // Bright yellow for low alerts
-  if (score >= 25 && score <= 50) return '#FF9800'; // Orange for medium alerts
-  if (score >= 50 && score <= 75) return '#F44336'; // Bright red for high alerts
-  return '#B71C1C'; // Crimson for very high alerts (100+)
-};
 
 const hostClickHandler = (host: Localhost) => {
   const param = host.ip_address || host.mac_address;

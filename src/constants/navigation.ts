@@ -9,6 +9,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { title: "Dashboard", icon: "mdi-view-dashboard", routeName: "dashboard" },
+  { title: "Topology", icon: "mdi-vector-polyline", routeName: "topology" },
   { title: "Live Flows", icon: "mdi-lan-connect", routeName: "liveFlows" },
   { title: "Flow Explorer", icon: "mdi-page-layout-header", routeName: "explore" },
   { title: "Documentation", icon: "mdi-book-open-page-variant", href: "https://github.com/mayberryjp/sando" },

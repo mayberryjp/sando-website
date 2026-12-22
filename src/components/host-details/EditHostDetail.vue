@@ -207,6 +207,38 @@
             </v-btn>
           </div>
 
+          <div class="mb-6">
+            <v-select
+              v-model="formData.upstreamDevices"
+              :items="upstreamDeviceOptions"
+              item-title="title"
+              item-value="identifier"
+              label="Upstream Devices"
+              variant="outlined"
+              density="comfortable"
+              prepend-inner-icon="mdi-lan-connect"
+              :loading="upstreamDevicesLoading"
+              :disabled="upstreamDevicesLoading || upstreamDevicesError || saving"
+              :no-data-text="upstreamDevicesError ? 'Failed to load upstream devices' : 'No eligible upstream devices available'"
+              hint="Optional: select the firewalls, switches, routers, or access points this device connects to"
+              persistent-hint
+              multiple
+              chips
+              closable-chips
+              clearable
+            />
+            <v-btn
+              v-if="upstreamDevicesError"
+              type="button"
+              variant="text"
+              color="info"
+              class="mt-2"
+              @click="loadUpstreamDevices"
+            >
+              Retry Loading Upstream Devices
+            </v-btn>
+          </div>
+
           <!-- Friendly Name -->
           <v-text-field
             v-model="formData.friendlyName"
@@ -287,13 +319,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { isAxiosError } from "axios";
-import type { DockerHost, Localhost } from "@/types/localhosts";
+import type { DockerHost, Localhost, UpstreamDevice } from "@/types/localhosts";
 import {
   updateHost,
   getDeviceCategories,
   autoClassifyDevice,
   getAvailableIp,
   getDockerHosts,
+  getUpstreamDevices,
 } from "@/services/hosts";
 import { getLocalNetworks } from "@/services/settings";
 import {
@@ -332,6 +365,9 @@ const dockerHosts = ref<DockerHost[]>([]);
 const dockerHostsLoading = ref(false);
 const dockerHostsLoaded = ref(false);
 const dockerHostsError = ref(false);
+const upstreamDevices = ref<UpstreamDevice[]>([]);
+const upstreamDevicesLoading = ref(false);
+const upstreamDevicesError = ref(false);
 
 const formData = ref({
   ipAddress: "",
@@ -342,6 +378,7 @@ const formData = ref({
   ip6Address: "",
   domainName: "",
   dockerHost: null as string | null,
+  upstreamDevices: [] as string[],
 });
 
 const originalData = ref({
@@ -353,6 +390,7 @@ const originalData = ref({
   ip6Address: "",
   domainName: "",
   dockerHost: null as string | null,
+  upstreamDevices: [] as string[],
 });
 
 const notificationStore = useNotificationStore();
@@ -382,6 +420,49 @@ const loadDockerHosts = async () => {
     notificationStore.showError("Failed to load Docker hosts. Please retry.");
   } finally {
     dockerHostsLoading.value = false;
+  }
+};
+
+const upstreamDeviceOptions = computed(() => {
+  const selfIdentifiers = [
+    props.hostDetail?.ip_address,
+    props.hostDetail?.mac_address,
+    formData.value.ipAddress,
+    formData.value.macAddress,
+  ].filter((identifier): identifier is string => !!identifier)
+    .map(identifier => identifier.toLowerCase());
+
+  return upstreamDevices.value
+    .map(device => ({
+      identifier: device.ip_address || device.mac_address || "",
+      title: device.local_description
+        ? `${device.local_description} (${device.ip_address || device.mac_address})`
+        : device.ip_address || device.mac_address || "",
+    }))
+    .filter(({ identifier }) =>
+      identifier && !selfIdentifiers.includes(identifier.toLowerCase())
+    )
+    .sort((a, b) => a.title.localeCompare(b.title));
+});
+
+const upstreamDevicesChanged = computed(() =>
+  formData.value.upstreamDevices.length !== originalData.value.upstreamDevices.length ||
+  formData.value.upstreamDevices.some(identifier =>
+    !originalData.value.upstreamDevices.includes(identifier)
+  )
+);
+
+const loadUpstreamDevices = async () => {
+  upstreamDevicesLoading.value = true;
+  upstreamDevicesError.value = false;
+  try {
+    const { data } = await getUpstreamDevices();
+    upstreamDevices.value = data;
+  } catch (error) {
+    upstreamDevicesError.value = true;
+    notificationStore.showError("Failed to load upstream devices. Please retry.");
+  } finally {
+    upstreamDevicesLoading.value = false;
   }
 };
 
@@ -447,7 +528,8 @@ const hasChanges = computed(() => {
     formData.value.macAddress !== originalData.value.macAddress ||
     formData.value.ip6Address !== originalData.value.ip6Address ||
     formData.value.domainName !== originalData.value.domainName ||
-    (isDockerContainer.value && formData.value.dockerHost !== originalData.value.dockerHost)
+    (isDockerContainer.value && formData.value.dockerHost !== originalData.value.dockerHost) ||
+    upstreamDevicesChanged.value
   );
 });
 
@@ -538,6 +620,7 @@ const initializeForm = () => {
       ip6Address,
       domainName,
       dockerHost,
+      upstreamDevices: [...(props.hostDetail.upstream_devices ?? [])],
     };
 
     originalData.value = {
@@ -549,6 +632,7 @@ const initializeForm = () => {
       ip6Address,
       domainName,
       dockerHost,
+      upstreamDevices: [...(props.hostDetail.upstream_devices ?? [])],
     };
   }
 };
@@ -568,17 +652,23 @@ const saveHost = async () => {
       ip6_address: formData.value.ip6Address,
       domain_name: formData.value.domainName,
       ...(isDockerContainer.value ? { docker_host: formData.value.dockerHost } : {}),
+      ...(upstreamDevicesChanged.value
+        ? { upstream_devices: [...formData.value.upstreamDevices] }
+        : {}),
     };
 
     // If IP address was changed, use MAC address as the identifier in the API call
     const identifier =
       formData.value.ipAddress !== originalData.value.ipAddress
         ? formData.value.macAddress
-        : props.hostDetail.ip_address;
+        : props.hostDetail.ip_address || originalData.value.macAddress;
 
     await updateHost(identifier, updateData);
 
-    originalData.value = { ...formData.value };
+    originalData.value = {
+      ...formData.value,
+      upstreamDevices: [...formData.value.upstreamDevices],
+    };
 
     emit("saved");
 
@@ -611,6 +701,7 @@ watch(showNetworkSelection, (show) => {
 // Lifecycle
 onMounted(() => {
   loadDeviceCategories();
+  loadUpstreamDevices();
   initializeForm();
 });
 </script>

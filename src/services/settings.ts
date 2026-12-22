@@ -4,6 +4,7 @@ export interface LocalNetworkOption {
   cidr: string;
   firewall_interface_name?: string;
   ip_version?: string;
+  router?: string;
 }
 
 export const getLocalNetworks = async (): Promise<LocalNetworkOption[]> => {
@@ -42,6 +43,9 @@ export const getLocalNetworks = async (): Promise<LocalNetworkOption[]> => {
         ip_version:
           "ip_version" in network && typeof network.ip_version === "string"
             ? network.ip_version : undefined,
+        router:
+          "router" in network && typeof network.router === "string"
+            ? network.router.trim() : undefined,
       };
     });
   } catch (error) {

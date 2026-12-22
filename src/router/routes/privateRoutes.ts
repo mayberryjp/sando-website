@@ -13,6 +13,7 @@ const privateRoutes: RouteRecordRaw[] = [
     component: AppLayout,
     children: [
       { path: "", name: "dashboard", component: DashboardView },
+      { path: "topology", name: "topology", component: () => import("@/views/TopologyView.vue") },
       { path: "live-flows", name: "liveFlows", component: LiveFlowsView },
       { path: "explore", name: "explore", component: ExploreView },
       ...[

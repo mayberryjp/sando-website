@@ -31,8 +31,8 @@ npm run build
 npm test
 ```
 
-Detection dataset, port validation, and ignore-list request regression tests use
-Node's built-in test runner.
+Detection dataset, port validation, ignore-list, host-editor, and topology
+regression tests use Node's built-in test runner.
 
 ## Preview Production Build
 
@@ -66,6 +66,21 @@ Existing assignments are restored when editing. For other categories, the select
 is hidden and `docker_host` is omitted; the backend clears assignments when a
 container changes classification.
 
+## Upstream devices
+
+In Edit Host, use the optional **Upstream Devices** multi-select to assign the
+firewalls, network switches, routers, or Wi-Fi access points a device connects to.
+Options load from `GET /api/localhosts/upstream-devices`, exclude the current
+device, and show friendly names with IP addresses (or MAC addresses for devices
+without an IP). Existing selections are restored from `upstream_devices`.
+Lookup failures show a notification and retry button without clearing selections.
+
+Saving a changed selection sends `upstream_devices` in
+`PUT /api/localhosts/{ip-or-mac}`. The array replaces the saved assignments;
+clearing it sends `[]`. Unchanged selections are omitted, preserving them even
+when the lookup fails. The backend validates references and updates or removes
+them when upstream devices are renamed, deleted, or reclassified.
+
 ## Upstream interface
 
 Host details display `connected_interface_name` as **Upstream Interface**, returned by
@@ -73,6 +88,58 @@ Host details display `connected_interface_name` as **Upstream Interface**, retur
 value. The field is hidden when absent, null, or empty. This read-only value
 is derived by the backend from Local Networks Configuration. The connected
 network is not displayed.
+
+## Topology prototype
+
+Open **Topology** in the navigation bar or go to `/topology` for a full-width,
+read-only network map. It loads the real inventory from `GET /api/localhosts`
+and Local Networks configuration from `GET /api/configurations`. Reload the page
+to load a new snapshot. The application uses its configured `VITE_API_BASE_URL`,
+not a hardcoded example backend.
+
+Connections come exclusively from `upstream_devices`, resolving IP or MAC
+identifiers and retaining multiple upstream links. Tiers follow the recorded
+upstream relationships: roots first, intermediate devices next, and endpoints
+last. Top and intermediate tiers expand horizontally. Other end devices sharing
+an upstream use up to two columns when space permits, falling back to one column
+on narrow screens. Unlinked devices appear separately
+below. Every device has its own bordered card with a threat-colored icon,
+bold name, and visible IP address (or MAC if no IP exists). Cards are at most
+220px wide with a compact 52px minimum height. Names longer than 20 characters
+end in an ellipsis; hover or keyboard-focus for the full name, MAC, and network.
+Tier spacing still uses the available page width. Card heights are measured so
+wrapped addresses do not overlap neighboring devices or connections.
+Orthogonal connections route around devices. Lines and arrowheads use subtle
+colors per upstream network; unassigned networks use neutral gray. Icon threat
+colors and neutral card borders are unchanged. Hovering or keyboard-focusing a
+device keeps its direct connections bright above a single dimmed layer of other
+links, including overlapping shared trunks. Container links from the same
+recorded upstream to the same host/VLAN column collapse into one line ending at
+that column's VLAN header, rather than a separate branch to every container.
+Multiple recorded upstreams are retained. Focusing any connected container
+highlights its column's corresponding connection.
+Network membership alone never creates a device connection; devices without
+recorded links remain visible without inferred connections.
+
+`DOCKER_CONTAINER` devices with a resolvable `docker_host` appear inside a
+neutral-bordered host box beneath its device card. Containers are grouped into
+VLAN-labeled columns, with one vertical device list per network. Different VLAN
+columns sit side by side when space permits and stack on narrow screens.
+Hosts are positioned near their largest assigned container network; ties prefer
+the host's own network, then network identifier. This changes placement only:
+the host's own network and recorded connections remain unchanged. Missing VLAN
+gateways do not create inferred links. Host boxes can also sit side by side.
+Each retains its own icon, description,
+address details, and upstream links. Icons use the same threat-score colors
+as the host list, not network colors. Unassigned containers or missing Docker hosts
+are shown separately, with invalid references and connection cycles reported
+above the map. No ports, cable types, link speeds, or Internet links are inferred.
+
+The map uses normal page scrolling, not an internally scrollable canvas. Cards
+reflow when the window changes width without shrinking their text. There are no
+pan or zoom controls. Click a device to open its details; hover or keyboard-focus
+it to emphasize its links. Failed refreshes keep the previous snapshot visible
+with an error.
 
 ## Dashboard detections
 

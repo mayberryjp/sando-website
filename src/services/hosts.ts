@@ -22,7 +22,7 @@ export const updateAlertIfOffline = async (
   }
 };
 import api from "./api";
-import type { DockerHost } from "@/types/localhosts";
+import type { DockerHost, UpstreamDevice } from "@/types/localhosts";
 import type { IgnoreListItem, IgnoreListPolicyItem, StaleIgnoreListItem } from "@/types/alerts";
 
 const ignoreListPolicyCache = new Map<string, {
@@ -68,6 +68,15 @@ export const getDockerHosts = async () => {
     return await api.get<DockerHost[]>("localhosts/docker-hosts");
   } catch (error) {
     console.error("Error fetching Docker hosts:", error);
+    throw error;
+  }
+};
+
+export const getUpstreamDevices = async () => {
+  try {
+    return await api.get<UpstreamDevice[]>("localhosts/upstream-devices");
+  } catch (error) {
+    console.error("Error fetching upstream devices:", error);
     throw error;
   }
 };
@@ -127,6 +136,7 @@ export const updateHost = async (
     management_link: string;
     domain_name: string;
     docker_host: string | null;
+    upstream_devices: string[];
   }>
 ) => {
   try {

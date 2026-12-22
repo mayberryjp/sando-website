@@ -8,7 +8,7 @@
     >
       <img src="/logo.png" alt="Product Logo" width="32" height="32" class="mr-3" />
       <span class="product-name text-subtitle-1 text-lg-h5">Sando サンド
-        <!-- Tagline shown only >= 1500px (see `.tagline`), else hidden -->
+        <!-- Leave room for the full navigation before showing the tagline. -->
         <span class="product-bar tagline">|</span>
         <span class="know-your-network tagline">Know Your Network</span>
       </span>
@@ -17,7 +17,7 @@
     <v-spacer></v-spacer>
 
     <!-- Desktop navigation (full inline button row) -->
-    <div v-if="lgAndUp" class="d-flex align-center">
+    <div v-if="desktopNavigation" class="d-flex align-center">
       <v-btn
         v-for="(item, index) in navItems"
         :key="index"
@@ -26,7 +26,8 @@
         :target="item.href ? '_blank' : undefined"
         :rel="item.href ? 'noopener noreferrer' : undefined"
         variant="text"
-        class="mx-2"
+        class="nav-button"
+        :class="item.routeName === 'topology' ? 'mx-2' : 'mx-1'"
         rounded
         :color="item.routeName && $route.name === item.routeName ? 'rose' : ''"
       >
@@ -40,7 +41,7 @@
         target="_blank"
         rel="noopener noreferrer"
         variant="text"
-        class="mx-2"
+        class="nav-button mx-1"
         rounded
       >
         <v-icon start>{{ githubLink.icon }}</v-icon>
@@ -72,14 +73,15 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { useDisplay } from "vuetify";
 import AppNotifications from '@/components/layout/AppNotifications.vue';
 import AppProfileMenu from '@/components/layout/AppProfileMenu.vue';
 import { navItems, githubLink } from "@/constants/navigation";
 import { useUiStore } from "@/stores/ui";
 
-// Collapse to a hamburger drawer below 1280px (lg breakpoint).
-const { lgAndUp } = useDisplay();
+const { width } = useDisplay();
+const desktopNavigation = computed(() => width.value >= 1440);
 
 // Drawer open state lives in the UI store; the drawer itself renders in AppLayout.
 const ui = useUiStore();
@@ -96,10 +98,10 @@ const ui = useUiStore();
   height: 48px;
 }
 
-.mx-2 {
+.nav-button {
   text-transform: capitalize;
   color: #b1b8c0;
-  font-size: 16px !important;
+  font-size: 14px !important;
   font-weight: 400;
   letter-spacing: 0em !important;
 }
@@ -131,15 +133,17 @@ const ui = useUiStore();
   white-space: nowrap; /* never wrap the branding onto a second line */
 }
 
-/* Tagline hidden by default; shown only >= 1500px where nav + branding both fit.
-   (Custom threshold — Vuetify's lg=1280 is too tight once the nav appears.) */
 .tagline {
   display: none;
 }
 
-@media (min-width: 1500px) {
+@media (min-width: 1900px) {
   .tagline {
     display: inline;
+  }
+
+  .nav-button {
+    font-size: 16px !important;
   }
 }
 

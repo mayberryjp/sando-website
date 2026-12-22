@@ -355,6 +355,12 @@ export async function buildTopology(hosts: TopologyHost[], localNetworks: LocalN
   const gap = 24;
   const upstream = new Map(nodes.map(node => [node.id, new Set<string>()]));
   for (const [source, targets] of adjacency) for (const target of targets) upstream.get(target)!.add(source);
+  const directUpstream = new Map(nodes.map(node => [node.id, new Set<string>()]));
+  for (const edge of edges) {
+    const source = owner(byId.get(normalize(edge.source))!);
+    const target = byId.get(normalize(edge.target))!;
+    if (!target.parentId && source !== target.id) directUpstream.get(target.id)!.add(source);
+  }
   const placementParents = new Map(nodes.map(node => {
     const dominant = [...node.containerGroups].filter(group => group.network !== unassigned)
       .sort((a, b) => b.containers.length - a.containers.length ||
@@ -364,8 +370,9 @@ export async function buildTopology(hosts: TopologyHost[], localNetworks: LocalN
       candidate.network.id === dominant.network.id && ranks.get(candidate.id)! < ranks.get(node.id)!)
       .sort((a, b) => Number(b.gateway) - Number(a.gateway) ||
         Number(upstream.get(node.id)!.has(b.id)) - Number(upstream.get(node.id)!.has(a.id)) || compare(a, b))[0];
-    const parent = anchor?.id || [...upstream.get(node.id)!].sort((a, b) =>
-      ranks.get(b)! - ranks.get(a)! || compare(nodeById.get(a)!, nodeById.get(b)!))[0];
+    const candidates = directUpstream.get(node.id)!.size ? directUpstream.get(node.id)! : upstream.get(node.id)!;
+    const parent = [...candidates].sort((a, b) =>
+      ranks.get(b)! - ranks.get(a)! || compare(nodeById.get(a)!, nodeById.get(b)!))[0] || anchor?.id;
     return [node.id, parent];
   }));
   const parentCenter = (id: string) => {
@@ -431,7 +438,7 @@ export async function buildTopology(hosts: TopologyHost[], localNetworks: LocalN
       }
     }
     const leafGroups = new Map<string, TopologyNode[]>();
-    for (const node of layer.filter(item => !adjacency.get(item.id)!.size && !item.containers.length)) {
+    for (const node of layer.filter(item => !adjacency.get(item.id)!.size)) {
       const parent = placementParents.get(node.id) || "unlinked";
       if (!leafGroups.has(parent)) leafGroups.set(parent, []);
       leafGroups.get(parent)!.push(node);
@@ -444,47 +451,21 @@ export async function buildTopology(hosts: TopologyHost[], localNetworks: LocalN
         const row = groups.slice(offset, offset + columns);
         const rowWidth = row.length * cellWidth + (row.length - 1) * gap;
         const left = (width - rowWidth) / 2;
-        const columnWidth = Math.min(520, cellWidth);
         const bottoms = row.map((items, column) => {
           let y = top;
-          const x = left + column * (cellWidth + gap) + (cellWidth - columnWidth) / 2;
-          const endpoints = items.sort(compare);
-          const endpointColumns = Math.min(2, Math.max(1, endpoints.length),
-            Math.max(1, Math.floor((columnWidth + gap) / (180 + gap))));
-          const endpointWidth = (columnWidth - (endpointColumns - 1) * gap) / endpointColumns;
-          for (let start = 0; start < endpoints.length; start += endpointColumns) {
-            const endpointRow = endpoints.slice(start, start + endpointColumns);
-            endpointRow.forEach((node, index) => placeNode(node, x + index * (endpointWidth + gap), y, endpointWidth, true));
-            y += Math.max(...endpointRow.map(node => node.height)) + 12;
+          const x = left + column * (cellWidth + gap);
+          const endpoints = items.sort((a, b) =>
+            Number(!!a.containers.length) - Number(!!b.containers.length) || compare(a, b));
+          for (const node of endpoints) {
+            const nodeWidth = Math.min(cellWidth, node.containers.length
+              ? node.containerGroups.length * (220 + gap) : 220);
+            placeNode(node, x + (cellWidth - nodeWidth) / 2, y, nodeWidth, true);
+            y += node.height + 12;
           }
           return y;
         });
         top = Math.max(...bottoms) + gap;
       }
-    }
-    const dockerNodes = layer.filter(node => !adjacency.get(node.id)!.size && node.containers.length);
-    for (let offset = 0; offset < dockerNodes.length;) {
-      const row: { node: TopologyNode; width: number }[] = [];
-      let usedWidth = 0;
-      while (offset < dockerNodes.length) {
-        const node = dockerNodes[offset];
-        const nodeWidth = Math.min(innerWidth, node.containerGroups.length * (220 + gap));
-        if (row.length && usedWidth + gap + nodeWidth > innerWidth) break;
-        usedWidth += (row.length ? gap : 0) + nodeWidth;
-        row.push({ node, width: nodeWidth });
-        offset++;
-      }
-      let nextX = padding;
-      let remainingWidth = usedWidth;
-      row.forEach(({ node, width: nodeWidth }, index) => {
-        remainingWidth -= nodeWidth;
-        const rightLimit = width - padding - nodeWidth - remainingWidth;
-        const x = Math.max(nextX, Math.min(rightLimit, parentCenter(node.id) - nodeWidth / 2));
-        placeNode(node, x, top, nodeWidth, true);
-        nextX = x + nodeWidth + gap;
-        if (index < row.length - 1) remainingWidth -= gap;
-      });
-      top += Math.max(...row.map(({ node }) => node.height)) + gap;
     }
     top += 64;
   }

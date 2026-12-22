@@ -185,20 +185,18 @@ test("connects endpoints and Docker hosts on the side facing the other device", 
     ];
     const graph = await buildTopology(inventory, [network], 1280);
     const source = graph.devices.find(device => device.id === "10.0.0.1");
-    const sides = new Set();
     for (const edge of graph.connections) {
       const target = graph.devices.find(device => device.id === edge.target);
       const points = edge.sections[0];
       const targetOnRight = target.x + target.width / 2 > source.x + source.width / 2;
-      sides.add(targetOnRight ? "right" : "left");
-      assert.equal(points.at(-1).x, targetOnRight ? target.x : target.x + target.width);
+      const sourceOnRight = source.x + source.width / 2 > target.x + target.width / 2;
+      assert.equal(points.at(-1).x, sourceOnRight ? target.x + target.width : target.x);
       if (docker) assert.equal(points[0].x, targetOnRight ? source.x + source.width : source.x);
       for (let i = 1; i < points.length; i++) {
         assert.ok(points[i - 1].x === points[i].x || points[i - 1].y === points[i].y);
         assert.ok(graph.devices.every(device => !cutsBox(points[i - 1], points[i], device)));
       }
     }
-    assert.deepEqual(sides, new Set(["left", "right"]));
   }
 });
 
@@ -294,12 +292,13 @@ test("groups containers into responsive VLAN columns with one connection per rec
   }
 });
 
-test("places Docker hosts near their dominant container VLAN without changing their own network or links", async () => {
+test("places Docker hosts with their directly connected siblings even when their containers use another VLAN", async () => {
   const vlan60 = { cidr: "10.60.0.0/24", firewall_interface_name: "VLAN60", router: "10.60.0.1" };
   const counts = [[4, 0], [1, 5], [2, 2]];
   const inventory = [
     host("10.0.0.1"),
     host("10.60.0.1", { connected_network: vlan60.cidr }),
+    host("10.0.0.5", { upstream_devices: ["10.0.0.1"] }),
     ...counts.flatMap(([local, remote], index) => [
       host(`10.0.0.${index + 10}`, { icon: "LINUX_SERVER", upstream_devices: ["10.0.0.1"] }),
       ...Array.from({ length: local + remote }, (_, container) => host(`10.${index + 1}.1.${container + 1}`, {
@@ -311,10 +310,11 @@ test("places Docker hosts near their dominant container VLAN without changing th
   ];
   const graph = await buildTopology(inventory, [network, vlan60], 1377);
   const center = id => { const node = graph.nodes.find(node => node.id === id); return node.x + node.width / 2; };
-  const distance = (host, gateway) => Math.abs(center(host) - center(gateway));
-  assert.ok(distance("10.0.0.11", "10.60.0.1") < distance("10.0.0.11", "10.0.0.1"));
-  for (const id of ["10.0.0.10", "10.0.0.12"]) {
-    assert.ok(distance(id, "10.0.0.1") < distance(id, "10.60.0.1"));
+  const endpoint = graph.nodes.find(node => node.id === "10.0.0.5");
+  for (const id of ["10.0.0.10", "10.0.0.11", "10.0.0.12"]) {
+    const dockerHost = graph.nodes.find(node => node.id === id);
+    assert.equal(center(id), center(endpoint.id));
+    assert.ok(dockerHost.y > endpoint.y);
   }
   assert.equal(graph.nodes.find(node => node.id === "10.0.0.11").header.network.id, network.cidr);
   assert.ok(graph.edges.some(edge => edge.source === "10.0.0.1" && edge.target === "10.0.0.11"));
@@ -409,7 +409,7 @@ test("expands upstream tiers horizontally but stacks endpoints vertically when s
     (!index || item.y >= endpoints[index - 1].y + endpoints[index - 1].height)));
 });
 
-test("uses at most two endpoint columns when space permits and one column on mobile", async () => {
+test("keeps endpoints in one column on desktop and mobile", async () => {
   const inventory = [
     host("10.0.0.1"),
     ...Array.from({ length: 7 }, (_, index) => host(`10.0.1.${index + 1}`, { upstream_devices: ["10.0.0.1"] })),
@@ -417,16 +417,17 @@ test("uses at most two endpoint columns when space permits and one column on mob
   const desktop = await buildTopology(inventory, [network], 1280);
   const mobile = await buildTopology(inventory, [network], 342);
   const endpoints = graph => graph.devices.filter(device => device.list);
-  assert.equal(new Set(endpoints(desktop).map(device => device.x)).size, 2);
+  assert.equal(new Set(endpoints(desktop).map(device => device.x)).size, 1);
   assert.equal(new Set(endpoints(mobile).map(device => device.x)).size, 1);
-  assert.ok(mobile.height > desktop.height);
   for (const graph of [desktop, mobile]) {
+    const items = endpoints(graph).sort((a, b) => a.y - b.y);
+    assert.ok(items.every((item, index) => !index || item.y >= items[index - 1].y + items[index - 1].height));
     assert.ok(graph.devices.every(device => device.width <= 220));
     assert.ok(graph.devices.every(device => graph.devices.filter(other => other !== device).every(other => !overlaps(device, other))));
   }
 });
 
-test("places Docker hosts side by side when they fit while keeping each container list in one column", async () => {
+test("stacks Docker hosts after their sibling endpoints while keeping each container list in one column", async () => {
   const inventory = [
     ...["1", "2", "3"].map(last => host(`10.0.0.${last}`)),
     host("10.0.0.12", { upstream_devices: ["10.0.0.1"] }),
@@ -443,11 +444,13 @@ test("places Docker hosts side by side when they fit while keeping each containe
   const desktop = await buildTopology(inventory, [network], 1377);
   const mobile = await buildTopology(inventory, [network], 342);
   const hosts = graph => graph.nodes.filter(node => node.containers.length);
-  const [first, second] = hosts(desktop);
-  assert.equal(first.y, second.y);
-  assert.notEqual(first.x, second.x);
-  assert.ok(hosts(mobile)[1].y >= hosts(mobile)[0].y + hosts(mobile)[0].height);
   for (const graph of [desktop, mobile]) {
+    const [first, second] = hosts(graph).sort((a, b) => a.y - b.y);
+    const endpoint = graph.nodes.find(node => node.id === "10.0.0.12");
+    assert.ok(first.y >= endpoint.y + endpoint.height);
+    assert.ok(second.y >= first.y + first.height);
+    assert.equal(first.x + first.width / 2, endpoint.x + endpoint.width / 2);
+    assert.equal(second.x + second.width / 2, endpoint.x + endpoint.width / 2);
     for (const node of hosts(graph)) {
       assert.equal(new Set(node.containers.map(container => container.x)).size, 1);
       assert.ok(node.containers.every((container, index) =>

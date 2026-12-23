@@ -108,6 +108,10 @@
                       Upstream Interface: {{ localHostDetail.connected_interface_name?.toUpperCase() }}
                     </div>
 
+                    <div v-if="upstreamDeviceNames.length" class="text-subtitle-1 text-green">
+                      Upstream Device: {{ upstreamDeviceNames.join(", ") }}
+                    </div>
+
                     <!-- Host Tags -->
                     <div>
                       <HostTags
@@ -272,10 +276,11 @@ import {
   getLocalhostDetail,
   getLocalhostTraffic,
   getLocalhostIgnoreList,
+  getUpstreamDevices,
 } from "@/services/hosts";
 import { useRoute, useRouter } from "vue-router";
-import { onMounted, watch, ref } from "vue";
-import type { Localhost } from "@/types/localhosts";
+import { computed, onMounted, watch, ref } from "vue";
+import type { Localhost, UpstreamDevice } from "@/types/localhosts";
 import { getHostAlertDetails, getHostRecentAlerts } from "@/services/alerts";
 import HostAlertsChart from "@/components/host-details/HostAlertsChart.vue";
 import RecentAlerts from "@/components/dashboard/RecentAlerts.vue";
@@ -303,6 +308,26 @@ const recentHostAlerts = ref<Alert[]>([]);
 const recentAlertsLoading = ref(true);
 const ignoreListItems = ref<IgnoreListItem[]>([]);
 const ignoreListLoading = ref(false);
+const upstreamDevices = ref<UpstreamDevice[]>([]);
+
+const upstreamDeviceNames = computed(() => {
+  const identifiers = localHostDetail.value?.upstream_devices ?? [];
+
+  return [...new Set(identifiers.map((identifier) => {
+    const normalizedIdentifier = identifier.toLowerCase();
+    const device = upstreamDevices.value.find((candidate) =>
+      candidate.ip_address?.toLowerCase() === normalizedIdentifier ||
+      candidate.mac_address?.toLowerCase() === normalizedIdentifier
+    );
+
+    return (
+      device?.local_description ||
+      device?.ip_address ||
+      device?.mac_address ||
+      identifier
+    ).toUpperCase();
+  }))];
+});
 
 const notificationStore = useNotificationStore();
 const ignoreListStore = useIgnoreListStore();
@@ -386,6 +411,15 @@ const fetchIgnoreList = async (ip_address: string) => {
   }
 };
 
+const fetchUpstreamDevices = async () => {
+  try {
+    const { data } = await getUpstreamDevices();
+    upstreamDevices.value = data;
+  } catch (error) {
+    console.error("Error fetching upstream devices:", error);
+  }
+};
+
 const updateData = async (ip_address: string) => {
   try {
     // Scroll to top when data updates
@@ -406,6 +440,7 @@ const updateData = async (ip_address: string) => {
       fetchTrafficStats(ip_address),
       fetchRecentHostAlerts(ip_address),
       fetchIgnoreList(ip_address),
+      fetchUpstreamDevices(),
     ];
 
     // Let all promises complete in the background
